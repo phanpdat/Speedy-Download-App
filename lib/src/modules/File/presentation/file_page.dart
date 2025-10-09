@@ -1,16 +1,614 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:auto_route/auto_route.dart';
+import 'package:open_filex/open_filex.dart';
+import 'package:path_provider/path_provider.dart';
+import '../../../core/data/local/hive/models/file_model.dart';
+import '../../../core/data/local/hive/models/folder_model.dart';
+import 'application/file_cubit/file_cubit.dart';
+import 'application/folder_cubit/folder_cubit.dart';
+import 'components/file/add_file_modal.dart';
+import 'components/file/file_list_item.dart';
+import 'components/file/file_options_dialog.dart';
+import 'components/folder/folder_list_item.dart';
+import 'components/folder/folder_options_dialog.dart';
+import 'components/search/search_page.dart';
+import 'components/utils/edit_mode_controller.dart';
 
 @RoutePage()
-class FilePage extends StatelessWidget {
-  const FilePage({super.key});
+class FilePage extends StatefulWidget {
+  final Function(bool)? onEditModeChanged;
+
+  const FilePage({super.key, this.onEditModeChanged});
+
+  @override
+  State<FilePage> createState() => _FilePageState();
+}
+
+class _FilePageState extends State<FilePage> {
+  String? _currentFolderId;
+  String _currentPath = 'Home';
+  final List<FolderModel> _breadcrumbs = [];
+  final EditModeController _editModeController = EditModeController();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadFiles();
+    _loadFolders();
+  }
+
+  void _loadFiles() {
+    context.read<FileCubit>().getAllFiles();
+  }
+
+  void _loadFolders() {
+    context.read<FolderCubit>().getAllFolders();
+  }
+
+  void _navigateToFolder(FolderModel folder) {
+    _editModeController.exitEditMode();
+    setState(() {
+      _currentFolderId = folder.id;
+      _currentPath = folder.name;
+      _breadcrumbs.add(folder);
+    });
+    _loadFiles();
+    _loadFolders();
+  }
+
+  void _navigateUp() {
+    _editModeController.exitEditMode();
+    if (_breadcrumbs.isEmpty) {
+      setState(() {
+        _currentFolderId = null;
+        _currentPath = 'Home';
+      });
+    } else {
+      _breadcrumbs.removeLast();
+      final parentFolder = _breadcrumbs.isNotEmpty ? _breadcrumbs.last : null;
+      setState(() {
+        _currentFolderId = parentFolder?.id;
+        _currentPath = parentFolder?.name ?? 'Home';
+      });
+    }
+    _loadFiles();
+    _loadFolders();
+  }
+
+  void _openSearch() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        height: MediaQuery.of(context).size.height * 0.9,
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.only(
+            topLeft: Radius.circular(20),
+            topRight: Radius.circular(20),
+          ),
+        ),
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: context.read<FileCubit>()),
+            BlocProvider.value(value: context.read<FolderCubit>()),
+          ],
+          child: SearchPage(
+            initialQuery: '',
+            onFolderTap: _navigateToFolder,
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showAddFileModal() {
+    showModalBottomSheet(
+      useRootNavigator: true,
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) => MultiBlocProvider(
+        providers: [
+          BlocProvider.value(value: context.read<FileCubit>()),
+          BlocProvider.value(value: context.read<FolderCubit>()),
+        ],
+        child: AddFileModal(
+          currentFolderId: _currentFolderId,
+        ),
+      ),
+    );
+  }
+
+  void _showFileOptions(FileModel file) {
+    _editModeController.toggleFileSelection(file.id);
+    showDialog(
+      context: context,
+      builder: (context) => MultiBlocProvider(
+        providers: [
+          BlocProvider.value(value: context.read<FileCubit>()),
+          BlocProvider.value(value: context.read<FolderCubit>()),
+        ],
+        child: FileOptionsDialog(
+          file: file,
+          onOpenFile: _openFile,
+          currentFolderId: _currentFolderId,
+        ),
+      ),
+    );
+  }
+
+  void _showFolderOptions(FolderModel folder) {
+    _editModeController.toggleFolderSelection(folder.id);
+    showDialog(
+      context: context,
+      builder: (context) => MultiBlocProvider(
+        providers: [
+          BlocProvider.value(value: context.read<FolderCubit>()),
+          BlocProvider.value(value: context.read<FileCubit>()),
+        ],
+        child: FolderOptionsDialog(
+          folder: folder,
+          parentFolderId: _currentFolderId,
+        ),
+      ),
+    );
+  }
+
+  void _openFile(FileModel file) async {
+    _editModeController.toggleFileSelection(file.id);
+    try {
+      final localPath = file.originalPath ?? '';
+      // 1) Prefer opening the real local file if exists
+      if (localPath.isNotEmpty && File(localPath).existsSync()) {
+        await OpenFilex.open(localPath);
+        return;
+      }
+
+      // 2) Fallback to base64 if available (small files)
+      if (file.base64Data.isNotEmpty) {
+        final bytes = base64Decode(file.base64Data);
+        final tempDir = await getTemporaryDirectory();
+        final ext = file.extension.isNotEmpty ? '.${file.extension}' : '';
+        final tempFile = File('${tempDir.path}/${file.name}$ext');
+        await tempFile.writeAsBytes(bytes);
+        await OpenFilex.open(tempFile.path);
+        return;
+      }
+
+      // 3) Notify when content is unavailable
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Không thể mở file: chưa có nội dung')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Mở file thất bại: $e')),
+        );
+      }
+    }
+  }
+
+  void _toggleEditMode() {
+    setState(() {
+      _editModeController.toggleEditMode();
+    });
+    widget.onEditModeChanged?.call(_editModeController.isEditMode);
+  }
+
+  void _exitEditMode() {
+    setState(() {
+      _editModeController.exitEditMode();
+    });
+    widget.onEditModeChanged?.call(_editModeController.isEditMode);
+  }
+
+  bool _isFolderSelected(String folderId) {
+    return _editModeController.isFolderSelected(folderId);
+  }
+
+  void _toggleSelectAll() {
+    final files = context.read<FileCubit>().state.maybeWhen(
+          loaded: (files) => _getFilteredFiles(files),
+          orElse: () => <FileModel>[],
+        );
+    final folders = context.read<FolderCubit>().state.maybeWhen(
+          loaded: (folders) => _getFilteredFolders(folders),
+          orElse: () => <FolderModel>[],
+        );
+    setState(() {
+      _editModeController.toggleSelectAll(files, folders);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      body: Center(
-        child: Text('File Page'),
+    return Scaffold(
+      backgroundColor: const Color(0xFFF8F9FA),
+      appBar: AppBar(
+        title: _editModeController.isEditMode
+            ? Text(
+                '${_editModeController.selectedFileIds.length + _editModeController.selectedFolderIds.length} selected')
+            : Text(
+                _currentFolderId == null ? 'Files' : _currentPath,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+        automaticallyImplyLeading: false,
+        centerTitle: true,
+        elevation: 0,
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black,
+        toolbarHeight: 65,
+        leading: _editModeController.isEditMode
+            ? IconButton(
+                icon: Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    border: Border.all(color: Colors.blue, width: 2),
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                  child: _editModeController.isAllSelected
+                      ? null
+                      : const Icon(
+                          Icons.check,
+                          color: Colors.blue,
+                          size: 18,
+                        ),
+                ),
+                onPressed: _toggleSelectAll,
+              )
+            : _currentFolderId != null
+                ? IconButton(
+                    icon: const Icon(Icons.arrow_back_ios_new_outlined,
+                        color: Colors.blue),
+                    onPressed: _navigateUp,
+                  )
+                : IconButton(
+                    icon: const Icon(Icons.search, color: Colors.blue),
+                    onPressed: _openSearch,
+                  ),
+        actions: _editModeController.isEditMode
+            ? [
+                TextButton(
+                  onPressed: _exitEditMode,
+                  child: const Text(
+                    'Done',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.blue,
+                    ),
+                  ),
+                ),
+              ]
+            : [
+                IconButton(
+                  icon: const Icon(Icons.add, color: Colors.blue),
+                  onPressed: _showAddFileModal,
+                ),
+                IconButton(
+                  icon: const Icon(Icons.edit, color: Colors.blue),
+                  onPressed: _toggleEditMode,
+                ),
+              ],
+        shape: const Border(
+          bottom: BorderSide(
+            color: Color(0xFFE0E0E0),
+            width: 1,
+          ),
+        ),
       ),
+      body: RefreshIndicator(
+        onRefresh: () async {
+          _loadFiles();
+          _loadFolders();
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: _buildContent(),
+        ),
+      ),
+      bottomNavigationBar: _editModeController.isEditMode
+          ? _editModeController.buildEditModeBottomBar(
+              context: context,
+              currentFolderId: _currentFolderId,
+              onMoveComplete: () {
+                setState(() {
+                  _loadFiles();
+                  _loadFolders();
+                });
+              },
+              onExitEditMode: () {
+                setState(() {});
+                widget.onEditModeChanged?.call(_editModeController.isEditMode);
+              },
+            )
+          : null,
     );
+  }
+
+  Widget _buildContent() {
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: BlocBuilder<FolderCubit, FolderState>(
+            builder: (context, state) {
+              return state.maybeWhen(
+                loaded: (folders) {
+                  final filteredFolders = _getFilteredFolders(folders);
+
+                  if (filteredFolders.isEmpty) {
+                    return const SizedBox.shrink();
+                  }
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Folders',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF4A4A4A),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                  );
+                },
+                orElse: () => const SizedBox.shrink(),
+              );
+            },
+          ),
+        ),
+
+        // Folders list
+        BlocBuilder<FolderCubit, FolderState>(
+          builder: (context, state) {
+            return state.maybeWhen(
+              loaded: (allFolders) {
+                final filteredFolders = _getFilteredFolders(allFolders);
+
+                if (filteredFolders.isEmpty) {
+                  return const SliverToBoxAdapter(child: SizedBox.shrink());
+                }
+
+                return SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final folder = filteredFolders[index];
+                      final subFolderCount =
+                          _countSubFolders(allFolders, folder.id);
+
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8.0),
+                        child: FolderListItem(
+                          folder: folder,
+                          onTap: () => _navigateToFolder(folder),
+                          onMoreTap: (folder) => _showFolderOptions(folder),
+                          subFolderCount: subFolderCount,
+                          isEditMode: _editModeController.isEditMode,
+                          isSelected: _isFolderSelected(folder.id),
+                          onCheckboxTap: () {
+                            setState(() {
+                              _editModeController
+                                  .toggleFolderSelection(folder.id);
+                            });
+                          },
+                        ),
+                      );
+                    },
+                    childCount: filteredFolders.length,
+                  ),
+                );
+              },
+              orElse: () => const SliverToBoxAdapter(child: SizedBox.shrink()),
+            );
+          },
+        ),
+
+        SliverToBoxAdapter(
+          child: BlocBuilder<FolderCubit, FolderState>(
+            builder: (context, state) {
+              return state.maybeWhen(
+                loaded: (folders) {
+                  final filteredFolders = _getFilteredFolders(folders);
+
+                  return filteredFolders.isNotEmpty
+                      ? const SizedBox(height: 24)
+                      : const SizedBox.shrink();
+                },
+                orElse: () => const SizedBox.shrink(),
+              );
+            },
+          ),
+        ),
+
+        SliverToBoxAdapter(
+          child: BlocBuilder<FileCubit, FileState>(
+            builder: (context, state) {
+              return state.maybeWhen(
+                loaded: (files) {
+                  List<FileModel> filteredFiles = _getFilteredFiles(files);
+
+                  if (filteredFiles.isEmpty) {
+                    return const SizedBox.shrink();
+                  }
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: const [
+                      Text(
+                        'Files',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF4A4A4A),
+                        ),
+                      ),
+                      SizedBox(height: 12),
+                    ],
+                  );
+                },
+                orElse: () => const SizedBox.shrink(),
+              );
+            },
+          ),
+        ),
+
+        BlocBuilder<FileCubit, FileState>(
+          builder: (context, state) {
+            return state.maybeWhen(
+              loaded: (files) {
+                List<FileModel> filteredFiles = _getFilteredFiles(files);
+
+                if (filteredFiles.isEmpty) {
+                  return SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.folder_open,
+                            size: 64,
+                            color: Colors.grey[400],
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            'No files yet',
+                            style: TextStyle(
+                              fontSize: 16,
+                              color: Colors.grey[600],
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Tap + to add files',
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: Colors.grey[500],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                return SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final file = filteredFiles[index];
+                      return Column(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8.0),
+                            child: FileListItem(
+                              file: file,
+                              onTap: (file) => _openFile(file),
+                              onMoreTap: (file) => _showFileOptions(file),
+                              isEditMode: _editModeController.isEditMode,
+                              isSelected:
+                                  _editModeController.isFileSelected(file.id),
+                              onCheckboxTap: () {
+                                setState(() {
+                                  _editModeController
+                                      .toggleFileSelection(file.id);
+                                });
+                              },
+                            ),
+                          ),
+                          if (index == filteredFiles.length - 1)
+                            const SizedBox(height: 100),
+                        ],
+                      );
+                    },
+                    childCount: filteredFiles.length,
+                  ),
+                );
+              },
+              loading: () => const SliverFillRemaining(
+                child: Center(child: CircularProgressIndicator()),
+              ),
+              error: (message) => SliverFillRemaining(
+                child: Center(
+                  child: Text('Error: $message'),
+                ),
+              ),
+              orElse: () => const SliverFillRemaining(
+                child: Center(child: CircularProgressIndicator()),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  int _countSubFolders(List<FolderModel> allFolders, String parentId) {
+    return allFolders
+        .where((folder) => folder.parentFolderId == parentId)
+        .length;
+  }
+
+  List<FolderModel> _getFilteredFolders(List<FolderModel> folders) {
+    return folders
+        .where((folder) => folder.parentFolderId == _currentFolderId)
+        .toList();
+  }
+
+  List<FileModel> _getFilteredFiles(List<FileModel> files) {
+    List<FileModel> result = [];
+
+    if (_currentFolderId == null) {
+      // Ở thư mục gốc, chỉ hiển thị các file không thuộc thư mục nào
+      final allFolders = context.read<FolderCubit>().state.maybeWhen(
+            loaded: (folders) => folders,
+            orElse: () => <FolderModel>[],
+          );
+
+      final allFileIdsInFolders = <String>{};
+      for (var folder in allFolders) {
+        allFileIdsInFolders.addAll(folder.fileIds);
+      }
+
+      result = files
+          .where((file) => !allFileIdsInFolders.contains(file.id))
+          .toList();
+    } else {
+      final currentFolder = context.read<FolderCubit>().state.maybeWhen(
+            loaded: (folders) {
+              return folders.firstWhere(
+                (folder) => folder.id == _currentFolderId,
+                orElse: () => FolderModel(
+                  id: '',
+                  name: '',
+                  createdAt: DateTime.now(),
+                  fileIds: [],
+                ),
+              );
+            },
+            orElse: () => null,
+          );
+
+      if (currentFolder != null) {
+        result = files
+            .where((file) => currentFolder.fileIds.contains(file.id))
+            .toList();
+      }
+    }
+
+    return result;
   }
 }

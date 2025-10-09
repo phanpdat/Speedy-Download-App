@@ -12,6 +12,10 @@ import 'src/common/utils/app_environment.dart';
 import 'src/common/utils/getit_utils.dart';
 import 'src/common/widgets/only_one_point_widget.dart';
 import 'src/core/data/local/storage.dart';
+import 'src/modules/File/domain/file_repository.dart';
+import 'src/modules/File/domain/folder_repository.dart';
+import 'src/modules/File/presentation/application/file_cubit/file_cubit.dart';
+import 'src/modules/File/presentation/application/folder_cubit/folder_cubit.dart';
 import 'src/modules/app/app_widget.dart';
 import 'src/core/data/local/hive/hivebox/hive_boxes.dart';
 
@@ -31,25 +35,21 @@ Future<void> main() async {
     Bloc.observer = TalkerBlocObserver(talker: talker);
 
     runApp(
-      // MultiBlocProvider(
-      //   providers: [
-      //     BlocProvider(
-      //       create: (context) => FileCubit(FileRepositoryImpl()),
-      //     ),
-      //     BlocProvider(
-      //       create: (context) => FolderCubit(FolderRepositoryImpl()),
-      //     ),
-      //     BlocProvider(
-      //       create: (context) => DropboxCubit(DropboxRepositoryImpl()),
-      //     ),
-      //   ],
-      //child:
-      OKToast(
-        child: OnlyOnePointerRecognizerWidget(
-          child: const AppWidget(),
+      MultiBlocProvider(
+        providers: [
+          BlocProvider(
+            create: (context) => FileCubit(FileRepositoryImpl()),
+          ),
+          BlocProvider(
+            create: (context) => FolderCubit(FolderRepositoryImpl()),
+          ),
+        ],
+        child: OKToast(
+          child: const OnlyOnePointerRecognizerWidget(
+            child: AppWidget(),
+          ),
         ),
       ),
-      //),
     );
     configLoading();
   }, (error, stack) {

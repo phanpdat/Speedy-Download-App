@@ -136,8 +136,8 @@ class _CommonPageState extends State<CommonPage>
           physics: const BouncingScrollPhysics(),
           children: [
             const HomePage(),
-            const FilePage(),
             const DownloadPage(),
+            const FilePage(),
             const SettingPage(),
           ],
         ),

@@ -1,6 +1,9 @@
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter/foundation.dart';
 import 'package:injectable/injectable.dart';
 import '../../common/constants/app_constants.dart';
+import '../../core/data/local/hive/models/folder_model.dart' show FolderModel;
+import '../File/presentation/components/search/search_page.dart';
 import '../File/presentation/file_page.dart';
 import '../common/presentation/common_page.dart';
 import '../downloads/presentation/download_page.dart';

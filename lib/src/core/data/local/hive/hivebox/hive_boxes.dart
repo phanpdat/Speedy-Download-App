@@ -10,6 +10,11 @@ class HiveBoxes {
   static Future<void> init() async {
     await Hive.initFlutter();
 
+    // Register adapters for enums first
+    Hive.registerAdapter(DownloadStatusAdapter());
+    Hive.registerAdapter(FileTypeAdapter());
+
+    // Then register model adapters
     Hive.registerAdapter(FileModelAdapter());
     Hive.registerAdapter(FolderModelAdapter());
 

@@ -5,7 +5,7 @@ part 'folder_model.freezed.dart';
 part 'folder_model.g.dart';
 
 @freezed
-@HiveType(typeId: 2)
+@HiveType(typeId: 3)
 class FolderModel with _$FolderModel {
   const FolderModel._();
 
