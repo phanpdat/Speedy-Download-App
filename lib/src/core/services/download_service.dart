@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/download_item.dart';
 
 class DownloadService {
   static const String defaultBaseUrl = 'http://10.0.2.2:8080/api';
@@ -110,24 +111,34 @@ class DownloadService {
           if (saveDir != null) 'saveDir': saveDir,
         },
         options: Options(
-          responseType: ResponseType
-              .plain, // backend often returns plain text or simple JSON
+          responseType:
+              ResponseType.json, // Changed to JSON to handle object responses
           validateStatus: (s) => s != null && s < 500,
         ),
       );
 
-      // Support plain string, JSON string, array, or object
-      String raw = resp.data?.toString() ?? '';
-      String? downloadId = _extractDownloadId(raw);
+      // Handle both JSON object and plain string responses
+      String? downloadId;
       String filePath = '';
 
-      // If server actually returned JSON object but we read as plain, try decode
-      if ((downloadId == null || downloadId.isEmpty) && raw.startsWith('{')) {
-        try {
-          final map = jsonDecode(raw) as Map<String, dynamic>;
-          downloadId = map['downloadId']?.toString() ?? map['id']?.toString();
-          filePath = map['filePath']?.toString() ?? '';
-        } catch (_) {}
+      if (resp.data is Map<String, dynamic>) {
+        // Direct JSON object response
+        final map = resp.data as Map<String, dynamic>;
+        downloadId = map['downloadId']?.toString() ?? map['id']?.toString();
+        filePath = map['filePath']?.toString() ?? '';
+      } else {
+        // Plain string response - try to parse
+        String raw = resp.data?.toString() ?? '';
+        downloadId = _extractDownloadId(raw);
+
+        // If still null, try JSON decode
+        if ((downloadId == null || downloadId.isEmpty) && raw.startsWith('{')) {
+          try {
+            final map = jsonDecode(raw) as Map<String, dynamic>;
+            downloadId = map['downloadId']?.toString() ?? map['id']?.toString();
+            filePath = map['filePath']?.toString() ?? '';
+          } catch (_) {}
+        }
       }
 
       if (downloadId == null || downloadId.isEmpty) {
@@ -160,24 +171,62 @@ class DownloadService {
     return null;
   }
 
-  /// Get overall progress - simplified
+  /// Get overall progress - use thread progress instead of overall endpoint
   Future<Map<String, dynamic>> getOverallProgress(String downloadId) async {
     try {
-      final resp = await _dio.get('/progress/overall/$downloadId');
-      final data = resp.data as Map<String, dynamic>;
+      // Use thread progress instead of overall endpoint (which requires auth)
+      final threads = await getThreadProgress(downloadId);
+
+      if (threads.isEmpty) {
+        return {'percent': 0.0, 'speed': '', 'eta': ''};
+      }
+
+      // Calculate overall progress from threads
+      double totalPercent = 0.0;
+      double totalSpeedBps = 0.0;
+      int totalBytes = 0;
+      int downloadedBytes = 0;
+
+      threads.forEach((key, value) {
+        final percent = (value['percent'] as num?)?.toDouble() ?? 0.0;
+        final speedBps = (value['speedBps'] as num?)?.toDouble() ?? 0.0;
+        final downloaded = (value['downloaded'] as num?)?.toInt() ?? 0;
+        final total = (value['total'] as num?)?.toInt() ?? 0;
+
+        print(
+            '📊 Thread $key: $downloaded/$total bytes ($percent%) - ${speedBps}B/s');
+
+        totalPercent += percent;
+        totalSpeedBps += speedBps;
+        downloadedBytes += downloaded;
+        totalBytes += total;
+      });
+
+      final avgPercent =
+          threads.isNotEmpty ? totalPercent / threads.length : 0.0;
+      final overallPercent =
+          totalBytes > 0 ? (downloadedBytes / totalBytes * 100) : avgPercent;
+
+      // Format speed
+      String speedText = '';
+      if (totalSpeedBps > 0) {
+        if (totalSpeedBps >= 1024 * 1024) {
+          speedText =
+              '${(totalSpeedBps / (1024 * 1024)).toStringAsFixed(1)} MB/s';
+        } else if (totalSpeedBps >= 1024) {
+          speedText = '${(totalSpeedBps / 1024).toStringAsFixed(1)} KB/s';
+        } else {
+          speedText = '${totalSpeedBps.toStringAsFixed(0)} B/s';
+        }
+      }
 
       return {
-        'percent': _parseDouble(data['overallPercent']),
-        'speed': data['overallSpeed']?.toString() ?? '',
-        'eta': data['eta']?.toString() ?? '',
+        'percent': overallPercent,
+        'speed': speedText,
+        'eta': '', // ETA calculation can be added later
       };
-    } on DioException catch (e) {
-      // Handle 403 Forbidden - try without auth header
-      if (e.response?.statusCode == 403) {
-        print('⚠️ 403 Forbidden - trying without auth header');
-        return await _getProgressWithoutAuth(downloadId);
-      }
-      throw Exception('Failed to get progress: ${_formatError(e)}');
+    } catch (e) {
+      throw Exception('Failed to get progress: $e');
     }
   }
 
@@ -187,136 +236,163 @@ class DownloadService {
     try {
       final resp = await _dio.get('/progress/$downloadId');
       final data = resp.data as Map<String, dynamic>;
+
+      print('🔍 Raw progress response: $data');
+
       final Map<int, Map<String, dynamic>> result = {};
 
       data.forEach((key, value) {
         final idx = int.tryParse(key);
         if (idx != null && value is Map<String, dynamic>) {
           result[idx] = Map<String, dynamic>.from(value);
+          print('📊 Parsed thread $idx: $value');
+        } else {
+          print('⚠️ Invalid thread data: key=$key, value=$value');
         }
       });
 
+      print('📋 Final thread count: ${result.length}');
       return result;
     } on DioException catch (e) {
       throw Exception('Failed to get thread progress: ${_formatError(e)}');
     }
   }
 
-  /// Get download info from backend (conforms to /download-info/{id})
+  /// Get download info - enhanced to get actual file size
   Future<Map<String, dynamic>> getDownloadInfo(String downloadId) async {
     try {
-      final resp = await _dio.get('/download-info/$downloadId');
-      return resp.data as Map<String, dynamic>;
-    } on DioException catch (e) {
-      // Handle 403 Forbidden - try without auth header
-      if (e.response?.statusCode == 403) {
-        print('⚠️ 403 Forbidden on download info - trying without auth header');
-        return await _getDownloadInfoWithoutAuth(downloadId);
+      // Try to get file size from thread progress first
+      final threads = await getThreadProgress(downloadId);
+      int? totalFileSize;
+
+      if (threads.isNotEmpty) {
+        // Calculate total file size from threads
+        int totalBytes = 0;
+        int downloadedBytes = 0;
+        threads.forEach((key, value) {
+          final total = (value['total'] as num?)?.toInt() ?? 0;
+          final downloaded = (value['downloaded'] as num?)?.toInt() ?? 0;
+          totalBytes += total;
+          downloadedBytes += downloaded;
+
+          print('📊 Thread $key: total=$total, downloaded=$downloaded');
+        });
+
+        print('🔍 Thread analysis:');
+        print('   Total bytes from all threads: $totalBytes');
+        print('   Downloaded bytes from all threads: $downloadedBytes');
+        print('   Thread count: ${threads.length}');
+
+        // Check if threads have similar sizes
+        if (threads.isNotEmpty) {
+          final sizes = threads.values
+              .map((v) => (v['total'] as num?)?.toInt() ?? 0)
+              .toList();
+          final minSize = sizes.reduce((a, b) => a < b ? a : b);
+          final maxSize = sizes.reduce((a, b) => a > b ? a : b);
+          final avgSize = sizes.reduce((a, b) => a + b) / sizes.length;
+
+          print('   Min thread size: $minSize');
+          print('   Max thread size: $maxSize');
+          print('   Avg thread size: ${avgSize.toStringAsFixed(0)}');
+          print(
+              '   Size variation: ${((maxSize - minSize) / avgSize * 100).toStringAsFixed(1)}%');
+        }
+
+        // Backend returns total downloaded bytes, not file size
+        // The totalBytes is actually the file size when download is complete
+        if (totalBytes > 0) {
+          totalFileSize = totalBytes;
+          print('   Using total bytes as file size: $totalFileSize');
+        }
       }
-      throw Exception('Failed to get download info: ${_formatError(e)}');
+
+      return {
+        'downloadId': downloadId,
+        'filename': null, // Will be handled by filename from URL
+        'fileSize': totalFileSize,
+        'status': 'IN_PROGRESS',
+        'threadCount': threads.length,
+      };
+    } catch (e) {
+      throw Exception('Failed to get download info: $e');
     }
   }
 
-  // Note: removed unsupported content/stream endpoints. Use /download-file/{filename} instead.
+  // Note: removed unsupported content/stream endpoints. Use /download/{id}/file instead.
 
-//Download file and auto-convert to base64
-  Future<String> downloadFileAsBase64(String filename) async {
+  /// Download file bytes using the new API endpoint
+  Future<Uint8List> downloadFileBytes(String downloadId) async {
     try {
       final resp = await _dio.get(
-        '/download-file/$filename',
+        '/download/$downloadId/file',
         options: Options(responseType: ResponseType.bytes),
       );
 
-      if (resp.data is List<int>) {
-        final bytes = Uint8List.fromList(resp.data);
-        return base64Encode(bytes);
-      }
-      throw Exception('Invalid response format');
-    } on DioException catch (e) {
-      throw Exception('Failed to download file as base64: ${_formatError(e)}');
-    }
-  }
-
-  /// Download file bytes and return both base64 and byte length
-  Future<Map<String, dynamic>> downloadFileAsBase64WithSize(
-      String filename) async {
-    try {
-      final resp = await _dio.get(
-        '/download-file/$filename',
-        options: Options(responseType: ResponseType.bytes),
-      );
-
-      if (resp.data is List<int>) {
-        final bytes = Uint8List.fromList(resp.data);
-        return {
-          'base64': base64Encode(bytes),
-          'size': bytes.length,
-        };
-      }
-      throw Exception('Invalid response format');
-    } on DioException catch (e) {
-      throw Exception('Failed to download file: ${_formatError(e)}');
-    }
-  }
-
-  /// Download raw file bytes (for large files saving to disk)
-  Future<Uint8List> downloadFileRaw(String filename) async {
-    try {
-      final resp = await _dio.get(
-        '/download-file/$filename',
-        options: Options(responseType: ResponseType.bytes),
-      );
       if (resp.data is List<int>) {
         return Uint8List.fromList(resp.data);
       }
       throw Exception('Invalid response format');
     } on DioException catch (e) {
-      throw Exception('Failed to download raw file: ${_formatError(e)}');
+      throw Exception('Failed to download file bytes: ${_formatError(e)}');
     }
   }
 
-  /// Download file to local path
-  Future<String> downloadFileToLocal(String filename, String savePath) async {
+  /// Download file and auto-convert to base64 using new API
+  Future<String> downloadFileAsBase64(String downloadId) async {
     try {
-      await _dio.download('/download-file/$filename', savePath);
+      final bytes = await downloadFileBytes(downloadId);
+      return base64Encode(bytes);
+    } on DioException catch (e) {
+      throw Exception('Failed to download file as base64: ${_formatError(e)}');
+    }
+  }
+
+  /// Download file bytes and return both base64 and byte length using new API
+  Future<Map<String, dynamic>> downloadFileAsBase64WithSize(
+      String downloadId) async {
+    try {
+      final bytes = await downloadFileBytes(downloadId);
+      return {
+        'base64': base64Encode(bytes),
+        'size': bytes.length,
+      };
+    } on DioException catch (e) {
+      throw Exception('Failed to download file: ${_formatError(e)}');
+    }
+  }
+
+  /// Download file to local path using new API
+  Future<String> downloadFileToLocal(String downloadId, String savePath) async {
+    try {
+      await _dio.download('/download/$downloadId/file', savePath);
       return savePath;
     } on DioException catch (e) {
       throw Exception('Failed to download file to local: ${_formatError(e)}');
     }
   }
 
-  /// Single-pass: backend streams content directly from source to client.
-  /// - Disables receive timeout for long-running streams
-  /// - Forces identity encoding to avoid proxy/gzip buffering
-  /// - Exposes onProgress and cancelToken for UI updates and cancellation
-  Future<void> streamDownloadToLocal({
-    required String url,
-    required int threads,
-    required String savePath,
+  /// Download file with progress callback using new API
+  Future<String> downloadFileToLocalWithProgress(
+    String downloadId,
+    String savePath, {
     ProgressCallback? onProgress,
     CancelToken? cancelToken,
   }) async {
     try {
       await _dio.download(
-        '/stream-download',
+        '/download/$downloadId/file',
         savePath,
-        queryParameters: {
-          'url': url,
-          'threads': threads,
-        },
         onReceiveProgress: onProgress,
-        options: Options(
-          receiveTimeout: Duration.zero, // no timeout while streaming
-          followRedirects: true,
-          validateStatus: (s) => s != null && s < 500,
-          headers: {
-            'Accept-Encoding': 'identity', // avoid gzip buffering
-          },
-        ),
         cancelToken: cancelToken,
+        options: Options(
+          receiveTimeout: const Duration(
+              minutes: 5), // Allow longer timeout for large files
+        ),
       );
+      return savePath;
     } on DioException catch (e) {
-      throw Exception('Failed to stream download to local: ${_formatError(e)}');
+      throw Exception('Failed to download file to local: ${_formatError(e)}');
     }
   }
 
@@ -438,126 +514,6 @@ class DownloadService {
   // Helper Methods
   // ======================
 
-  /// Get progress without auth header (for 403 fallback)
-  Future<Map<String, dynamic>> _getProgressWithoutAuth(
-      String downloadId) async {
-    try {
-      // Create a new Dio instance without auth interceptor
-      final dioNoAuth = Dio(BaseOptions(
-        baseUrl: _dio.options.baseUrl,
-        connectTimeout: const Duration(seconds: 10),
-        receiveTimeout: const Duration(seconds: 30),
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-      ));
-
-      final resp = await dioNoAuth.get('/progress/overall/$downloadId');
-      final data = resp.data as Map<String, dynamic>;
-
-      return {
-        'percent': _parseDouble(data['overallPercent']),
-        'speed': data['overallSpeed']?.toString() ?? '',
-        'eta': data['eta']?.toString() ?? '',
-      };
-    } catch (e) {
-      // If still fails, try detailed progress without auth
-      return await _getDetailedProgressWithoutAuth(downloadId);
-    }
-  }
-
-  /// Get download info without auth header (for 403 fallback)
-  Future<Map<String, dynamic>> _getDownloadInfoWithoutAuth(
-      String downloadId) async {
-    try {
-      // Create a new Dio instance without auth interceptor
-      final dioNoAuth = Dio(BaseOptions(
-        baseUrl: _dio.options.baseUrl,
-        connectTimeout: const Duration(seconds: 10),
-        receiveTimeout: const Duration(seconds: 30),
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-      ));
-
-      final resp = await dioNoAuth.get('/download-info/$downloadId');
-      return resp.data as Map<String, dynamic>;
-    } catch (e) {
-      print('❌ Failed to get download info without auth: $e');
-      rethrow;
-    }
-  }
-
-  /// Get detailed progress without auth header
-  Future<Map<String, dynamic>> _getDetailedProgressWithoutAuth(
-      String downloadId) async {
-    try {
-      final dioNoAuth = Dio(BaseOptions(
-        baseUrl: _dio.options.baseUrl,
-        connectTimeout: const Duration(seconds: 10),
-        receiveTimeout: const Duration(seconds: 30),
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-      ));
-
-      final resp = await dioNoAuth.get('/progress/$downloadId');
-      final data = resp.data as Map<String, dynamic>;
-
-      double minPercent = 100.0;
-      bool hasProgress = false;
-      int totalBytes = 0;
-      int downloadedBytes = 0;
-
-      print('🔍 Parsing progress data: $data');
-
-      data.forEach((key, value) {
-        if (value is Map<String, dynamic>) {
-          print('📊 Thread $key: $value');
-
-          // Parse JSON format: {downloaded: 8858, total: 8858, percent: 100.0, speedText: "22.88 KB/s"}
-          final downloaded = (value['downloaded'] as num?)?.toInt() ?? 0;
-          final total = (value['total'] as num?)?.toInt() ?? 0;
-          final percent = (value['percent'] as num?)?.toDouble() ?? 0.0;
-          final speedText = value['speedText']?.toString() ?? '';
-
-          downloadedBytes += downloaded;
-          totalBytes += total;
-
-          if (percent < minPercent) minPercent = percent;
-          hasProgress = true;
-
-          print(
-              '✅ Thread $key: $downloaded/$total bytes ($percent%) - $speedText');
-        }
-      });
-
-      final overallPercent =
-          totalBytes > 0 ? (downloadedBytes / totalBytes * 100) : minPercent;
-
-      print(
-          '🎯 Overall: $downloadedBytes/$totalBytes bytes (${overallPercent.toStringAsFixed(1)}%)');
-
-      return {
-        'percent': hasProgress ? overallPercent : 0.0,
-        'speed': '',
-        'eta': '',
-      };
-    } catch (e) {
-      return {'percent': 0.0, 'speed': '', 'eta': ''};
-    }
-  }
-
-  double _parseDouble(dynamic value) {
-    if (value == null) return 0.0;
-    if (value is num) return value.toDouble();
-    if (value is String) return double.tryParse(value) ?? 0.0;
-    return 0.0;
-  }
-
   String _formatError(DioException e) {
     if (e.response != null) {
       final status = e.response?.statusCode;
@@ -565,6 +521,33 @@ class DownloadService {
       return 'HTTP $status: ${body is String ? body : jsonEncode(body)}';
     }
     return e.message ?? e.toString();
+  }
+
+  /// Get download history from backend using DownloadItem model
+  Future<List<DownloadItem>> getDownloadHistory({int userId = 1}) async {
+    try {
+      // Call /history with userId parameter as suggested by backend
+      final response = await _dio.get('/history', queryParameters: {
+        'userId': userId,
+      });
+
+      if (response.statusCode == 200) {
+        final List<dynamic> data = response.data;
+        print('📋 Backend returned ${data.length} items for userId=$userId');
+
+        // Convert to DownloadItem objects
+        final List<DownloadItem> downloadItems = data
+            .map((item) => DownloadItem.fromJson(item as Map<String, dynamic>))
+            .toList();
+
+        return downloadItems;
+      } else {
+        throw Exception(
+            'Failed to get download history: ${response.statusCode}');
+      }
+    } on DioException catch (e) {
+      throw Exception('Failed to get download history: ${_formatError(e)}');
+    }
   }
 
   void dispose() {

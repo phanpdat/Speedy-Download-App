@@ -24,7 +24,7 @@ class _DownloadLinkDialogState extends State<DownloadLinkDialog> {
     super.initState();
     _urlController = TextEditingController(
         text:
-            'https://ia801209.us.archive.org/17/items/ElephantsDream/ed_1024_512kb.mp4');
+            'https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_3.35.3-stable.zip');
     _threadsController = TextEditingController(
       text: widget.initialThreads.toString(),
     );
