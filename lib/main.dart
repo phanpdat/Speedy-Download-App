@@ -8,6 +8,7 @@ import 'package:oktoast/oktoast.dart';
 import 'package:sizer/sizer.dart';
 import 'package:talker_bloc_logger/talker_bloc_logger_observer.dart';
 import 'package:talker_flutter/talker_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'src/common/utils/app_environment.dart';
 import 'src/common/utils/getit_utils.dart';
 import 'src/common/widgets/only_one_point_widget.dart';
@@ -22,6 +23,15 @@ import 'src/core/data/local/hive/hivebox/hive_boxes.dart';
 Future<void> main() async {
   runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
+
+    // Initialize WebView platform for Android only
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        AndroidWebViewPlatform.registerWith();
+      } catch (e) {
+        print('WebView platform registration failed: $e');
+      }
+    }
 
     await HiveBoxes.init();
     await AppEnvironment.setup();
