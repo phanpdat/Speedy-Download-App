@@ -8,6 +8,7 @@ import '../File/presentation/file_page.dart';
 import '../common/presentation/common_page.dart';
 import '../downloads/presentation/download_page.dart';
 import '../home/presentation/home_page.dart';
+import '../login/presentation/login_page.dart';
 import '../setting/presentation/setting_page.dart';
 import 'splash_page.dart';
 
@@ -19,6 +20,7 @@ class AppRouter extends _$AppRouter {
   @override
   List<AutoRoute> get routes => [
         AutoRoute(page: SplashRoute.page, path: '/'),
+        AutoRoute(page: LoginRoute.page, path: '/login'),
         AutoRoute(
           page: CommonRoute.page,
           path: '/common',

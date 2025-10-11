@@ -210,7 +210,7 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
   void _navigateAfterDelay() async {
     await Future.delayed(3.seconds);
     if (mounted) {
-      getIt<AppRouter>().replaceAll([HomeRoute()]);
+      getIt<AppRouter>().replaceAll([LoginRoute()]);
     }
   }
 

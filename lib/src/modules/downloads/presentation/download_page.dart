@@ -46,7 +46,6 @@ class _DownloadPageState extends State<DownloadPage> {
             await _downloadService.getDownloadHistory(userId: 1);
         print('📋 Loaded ${backendHistory.length} items from backend history');
 
-
         if (backendHistory.isEmpty) {
           print(
               '⚠️ Backend returned empty array, falling back to local Hive data');
@@ -115,10 +114,12 @@ class _DownloadPageState extends State<DownloadPage> {
         backendFiles.sort((a, b) => (b.completedAt ?? DateTime.now())
             .compareTo(a.completedAt ?? DateTime.now()));
 
-        setState(() {
-          _history.clear();
-          _history.addAll(backendFiles);
-        });
+        if (mounted) {
+          setState(() {
+            _history.clear();
+            _history.addAll(backendFiles);
+          });
+        }
 
         return; // Success, exit early
       } catch (apiError) {
@@ -135,17 +136,21 @@ class _DownloadPageState extends State<DownloadPage> {
       completedFiles.sort((a, b) => (b.completedAt ?? DateTime.now())
           .compareTo(a.completedAt ?? DateTime.now()));
 
-      setState(() {
-        _history.clear();
-        _history.addAll(completedFiles);
-      });
+      if (mounted) {
+        setState(() {
+          _history.clear();
+          _history.addAll(completedFiles);
+        });
+      }
 
       print('📋 Loaded ${completedFiles.length} items from local Hive');
     } catch (e) {
       print('❌ Error loading download history: $e');
-      setState(() {
-        _history.clear();
-      });
+      if (mounted) {
+        setState(() {
+          _history.clear();
+        });
+      }
     }
   }
 
@@ -157,9 +162,11 @@ class _DownloadPageState extends State<DownloadPage> {
 
     if (result == null) return;
 
-    setState(() {
-      _threads = result.threads;
-    });
+    if (mounted) {
+      setState(() {
+        _threads = result.threads;
+      });
+    }
 
     await _startDownload(url: result.url, threads: result.threads);
   }
@@ -172,7 +179,9 @@ class _DownloadPageState extends State<DownloadPage> {
       threads: threads,
     );
 
-    setState(() => _tasks.insert(0, task));
+    if (mounted) {
+      setState(() => _tasks.insert(0, task));
+    }
 
     try {
       // Start download via API
@@ -247,12 +256,16 @@ class _DownloadPageState extends State<DownloadPage> {
             if (task.status != _DownloadStatus.downloading) return;
             final delta = task.targetProgress - task.progress;
             if (delta.abs() < 0.1) {
-              setState(() => task.progress = task.targetProgress);
+              if (mounted) {
+                setState(() => task.progress = task.targetProgress);
+              }
               return;
             }
             final step = (delta.abs() * 0.25).clamp(0.2, 3.0);
             final next = task.progress + (delta.isNegative ? -step : step);
-            setState(() => task.progress = next.clamp(0.0, 100.0));
+            if (mounted) {
+              setState(() => task.progress = next.clamp(0.0, 100.0));
+            }
           });
 
           // If backend completes, download file and finalize
@@ -268,10 +281,12 @@ class _DownloadPageState extends State<DownloadPage> {
         },
         onError: (error) {
           if (!mounted) return;
-          setState(() {
-            task.status = _DownloadStatus.failed;
-            task.error = error.toString();
-          });
+          if (mounted) {
+            setState(() {
+              task.status = _DownloadStatus.failed;
+              task.error = error.toString();
+            });
+          }
           _updateHiveError(task, error.toString());
         },
         onDone: () {
@@ -281,10 +296,12 @@ class _DownloadPageState extends State<DownloadPage> {
       );
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        task.status = _DownloadStatus.failed;
-        task.error = e.toString();
-      });
+      if (mounted) {
+        setState(() {
+          task.status = _DownloadStatus.failed;
+          task.error = e.toString();
+        });
+      }
       _updateHiveError(task, e.toString());
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -379,9 +396,11 @@ class _DownloadPageState extends State<DownloadPage> {
     }
 
     task.subscription?.cancel();
-    setState(() {
-      task.status = _DownloadStatus.cancelled;
-    });
+    if (mounted) {
+      setState(() {
+        task.status = _DownloadStatus.cancelled;
+      });
+    }
 
     // Update Hive
     final current = HiveBoxes.getFilesBox().get(task.id);
@@ -445,11 +464,13 @@ class _DownloadPageState extends State<DownloadPage> {
 
       task.animTimer?.cancel();
       if (!mounted) return;
-      setState(() {
-        task.progress = 100.0;
-        task.targetProgress = 100.0;
-        task.status = _DownloadStatus.completed;
-      });
+      if (mounted) {
+        setState(() {
+          task.progress = 100.0;
+          task.targetProgress = 100.0;
+          task.status = _DownloadStatus.completed;
+        });
+      }
       await _updateHiveCompleted(task);
       if (!mounted) return;
 
@@ -464,10 +485,12 @@ class _DownloadPageState extends State<DownloadPage> {
     } catch (e) {
       _updateHiveError(task, 'Download failed: $e');
       if (!mounted) return;
-      setState(() {
-        task.status = _DownloadStatus.failed;
-        task.error = e.toString();
-      });
+      if (mounted) {
+        setState(() {
+          task.status = _DownloadStatus.failed;
+          task.error = e.toString();
+        });
+      }
     }
   }
 
