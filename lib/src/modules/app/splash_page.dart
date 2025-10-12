@@ -233,17 +233,17 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: Container(
-        decoration: BoxDecoration(
+        decoration: const BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              const Color(0xFF4A90E2),
-              const Color(0xFF357ABD),
-              const Color(0xFF2C3E50),
-              const Color(0xFF1A1A2E),
+              Color(0xFF667eea),
+              Color(0xFF764ba2),
+              Color(0xFF6B73FF),
+              Color(0xFF9B59B6),
             ],
-            stops: const [0.0, 0.3, 0.7, 1.0],
+            stops: [0.0, 0.3, 0.7, 1.0],
           ),
         ),
         child: Stack(
@@ -336,7 +336,7 @@ class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
                                           5 + (_glowAnimation.value * 10),
                                     ),
                                     BoxShadow(
-                                      color: const Color(0xFF4A90E2).withValues(
+                                      color: const Color(0xFF667eea).withValues(
                                           alpha: 0.5 * _glowAnimation.value),
                                       blurRadius:
                                           20 + (_glowAnimation.value * 15),

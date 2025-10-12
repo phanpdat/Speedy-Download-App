@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'dart:io';
-import 'package:path_provider/path_provider.dart';
 import 'package:auto_route/auto_route.dart';
 import 'components/download_link_dialog.dart';
 import 'components/history_item_widget.dart';
-import '../../../core/services/download_service.dart';
-import '../../../core/data/local/hive/hivebox/hive_boxes.dart';
+import 'components/down_task_item.dart';
 import '../../../core/data/local/hive/models/file_model.dart';
+import '../../../core/models/models.dart';
+import '../domain/repository/download_repository.dart';
+import '../../../common/widgets/simple_snackbar.dart';
 
 @RoutePage()
 class DownloadPage extends StatefulWidget {
@@ -18,8 +18,8 @@ class DownloadPage extends StatefulWidget {
 }
 
 class _DownloadPageState extends State<DownloadPage> {
-  final DownloadService _downloadService = DownloadService();
-  final List<_DownloadTask> _tasks = [];
+  final DownloadRepository _downloadRepository = DownloadRepository();
+  final List<DownloadTask> _tasks = [];
   final List<FileModel> _history = [];
   int _threads = 4;
 
@@ -33,117 +33,21 @@ class _DownloadPageState extends State<DownloadPage> {
   void dispose() {
     for (final task in _tasks) {
       task.subscription?.cancel();
-      task.animTimer?.cancel();
+      //task.animTimer?.cancel();
     }
-    _downloadService.dispose();
+    //_downloadRepository.dispose();
     super.dispose();
   }
 
   Future<void> _loadDownloadHistory() async {
     try {
-      try {
-        final backendHistory =
-            await _downloadService.getDownloadHistory(userId: 1);
-        print('📋 Loaded ${backendHistory.length} items from backend history');
-
-        if (backendHistory.isEmpty) {
-          print(
-              '⚠️ Backend returned empty array, falling back to local Hive data');
-          throw Exception(
-              'Backend returned empty array - using local fallback');
-        }
-
-        final List<FileModel> backendFiles = backendHistory.map((item) {
-          // Parse createdAt from string
-          DateTime? createdAt;
-          try {
-            createdAt = DateTime.parse(item.createdAt);
-          } catch (e) {
-            createdAt = DateTime.now();
-          }
-
-          // Calculate download speed from durationMs and fileSize
-          String? downloadSpeed;
-          if (item.durationMs != null &&
-              item.fileSize != null &&
-              item.durationMs! > 0) {
-            final speedBps =
-                (item.fileSize! * 1000) / item.durationMs!; // bytes per second
-            if (speedBps >= 1024 * 1024) {
-              downloadSpeed =
-                  '${(speedBps / (1024 * 1024)).toStringAsFixed(1)} MB/s';
-            } else if (speedBps >= 1024) {
-              downloadSpeed = '${(speedBps / 1024).toStringAsFixed(1)} KB/s';
-            } else {
-              downloadSpeed = '${speedBps.toStringAsFixed(0)} B/s';
-            }
-          }
-
-          return FileModel(
-            id: item.id.toString(),
-            name: item.fileName,
-            extension: _getFileExtensionFromFilename(item.fileName),
-            base64Data: '', // Not needed for history
-            size: item.fileSize ?? 0,
-            createdAt: createdAt,
-            originalPath: item.filePath,
-            downloadId: item.uuid,
-            status: DownloadStatus.completed,
-            progress: 100.0,
-            downloadSpeed: downloadSpeed,
-            eta: null,
-            errorMessage: null,
-            completedAt: createdAt, // Use createdAt as completedAt for now
-            fileType: _detectFileTypeFromExtension(
-                _getFileExtensionFromFilename(item.fileName)),
-            duration: item.durationMs != null
-                ? Duration(milliseconds: item.durationMs!)
-                : null,
-            resolution: null,
-            metadata: {
-              'threads': item.threads,
-              'durationMs': item.durationMs,
-              'speedMbps': item.speedMbps,
-            },
-            isInTrash: false,
-            deletedAt: null,
-          );
-        }).toList();
-
-        // Sort by completion date (newest first)
-        backendFiles.sort((a, b) => (b.completedAt ?? DateTime.now())
-            .compareTo(a.completedAt ?? DateTime.now()));
-
-        if (mounted) {
-          setState(() {
-            _history.clear();
-            _history.addAll(backendFiles);
-          });
-        }
-
-        return; // Success, exit early
-      } catch (apiError) {
-        print('⚠️ Backend API failed, falling back to local Hive: $apiError');
-      }
-
-      // Fallback to local Hive data
-      final files = HiveBoxes.getFilesBox().values.toList();
-      final completedFiles = files
-          .where((file) => file.status == DownloadStatus.completed)
-          .toList();
-
-      // Sort by completion date (newest first)
-      completedFiles.sort((a, b) => (b.completedAt ?? DateTime.now())
-          .compareTo(a.completedAt ?? DateTime.now()));
-
+      final history = await _downloadRepository.loadDownloadHistory();
       if (mounted) {
         setState(() {
           _history.clear();
-          _history.addAll(completedFiles);
+          _history.addAll(history);
         });
       }
-
-      print('📋 Loaded ${completedFiles.length} items from local Hive');
     } catch (e) {
       print('❌ Error loading download history: $e');
       if (mounted) {
@@ -173,87 +77,28 @@ class _DownloadPageState extends State<DownloadPage> {
 
   Future<void> _startDownload(
       {required String url, required int threads}) async {
-    final task = _DownloadTask(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      url: url,
-      threads: threads,
-    );
-
-    if (mounted) {
-      setState(() => _tasks.insert(0, task));
-    }
-
     try {
-      // Start download via API
-      // Always send a filename so backend persists a real file name
-      final suggestedName = _deriveFileNameFromUrl(url) ??
-          '${task.fileName}.${task.fileExtension}';
-      task.suggestedFilename = suggestedName;
-      final result = await _downloadService.startDownload(
-        userId: 1, // Default user ID
+      // Start download via repository
+      final task = await _downloadRepository.startDownload(
         url: url,
-        filename: suggestedName,
         threads: threads,
       );
 
-      task.downloadId = result['downloadId'];
-      task.filePath = result['filePath'] ?? '';
-
-      // Save initial entry to Hive
-      await _saveToHive(task, status: DownloadStatus.pending);
-
-      // Prepare local path for when download completes
-      final dir = await getApplicationDocumentsDirectory();
-      final downloadsDir = Directory('${dir.path}/downloads');
-      await downloadsDir.create(recursive: true);
-      final localPath =
-          '${downloadsDir.path}/${task.suggestedFilename ?? task.fileName}.${task.fileExtension}';
+      if (mounted) {
+        setState(() => _tasks.insert(0, task));
+      }
 
       // Start watching progress
       task.subscription =
-          _downloadService.watchProgress(task.downloadId!).listen(
-        (data) {
+          _downloadRepository.watchDownloadProgress(task).listen(
+        (updatedTask) {
           if (!mounted) return;
-
-          final overall = data['overall'] as Map<String, dynamic>;
-          final threads = data['threads'] as Map<int, Map<String, dynamic>>;
-          final percent = (overall['percent'] as double? ?? 0.0);
-          final speed = overall['speed']?.toString() ?? '';
-          final eta = overall['eta']?.toString() ?? '';
-
-          // Calculate total speed from all threads
-          String totalSpeed = '';
-          if (threads.isNotEmpty) {
-            double totalSpeedBps = 0.0;
-            threads.forEach((key, value) {
-              final speedBps = (value['speedBps'] as num?)?.toDouble() ?? 0.0;
-              totalSpeedBps += speedBps;
-            });
-
-            if (totalSpeedBps > 0) {
-              if (totalSpeedBps >= 1024 * 1024) {
-                totalSpeed =
-                    '${(totalSpeedBps / (1024 * 1024)).toStringAsFixed(1)} MB/s';
-              } else if (totalSpeedBps >= 1024) {
-                totalSpeed =
-                    '${(totalSpeedBps / 1024).toStringAsFixed(1)} KB/s';
-              } else {
-                totalSpeed = '${totalSpeedBps.toStringAsFixed(0)} B/s';
-              }
-            }
-          }
-
-          // Smoothly interpolate toward target percent while downloading
-          task.targetProgress = percent.clamp(0.0, 100.0);
-          task.speed = totalSpeed.isNotEmpty ? totalSpeed : speed;
-          task.eta = eta;
-          task.status = _DownloadStatus.downloading;
 
           // Start/continue animation timer (ease toward target)
           const tick = Duration(milliseconds: 80);
           task.animTimer ??= Timer.periodic(tick, (_) {
             if (!mounted) return;
-            if (task.status != _DownloadStatus.downloading) return;
+            if (task.status != DownloadStatus.downloading) return;
             final delta = task.targetProgress - task.progress;
             if (delta.abs() < 0.1) {
               if (mounted) {
@@ -269,442 +114,507 @@ class _DownloadPageState extends State<DownloadPage> {
           });
 
           // If backend completes, download file and finalize
-          if (percent >= 100.0) {
+          if (updatedTask.progress >= 100.0) {
             task.subscription?.cancel();
-            _downloadAndFinalize(task, localPath);
+            _downloadRepository.downloadAndFinalize(task).then((_) {
+              if (mounted) {
+                _loadDownloadHistory();
+                context.showSuccessSnackBar(
+                    message: 'Hoàn thành: ${task.fileName}');
+              }
+            }).catchError((e) {
+              if (mounted) {
+                context.showErrorSnackBar(
+                    message: 'Lỗi hoàn thành download: $e');
+              }
+            });
             return;
           }
 
-          // Update Hive with progress
-          _updateHiveProgress(
-              task, percent, totalSpeed.isNotEmpty ? totalSpeed : speed, eta);
+          if (mounted) {
+            setState(() {});
+          }
         },
         onError: (error) {
           if (!mounted) return;
           if (mounted) {
             setState(() {
-              task.status = _DownloadStatus.failed;
+              task.updateStatus(DownloadStatus.failed);
               task.error = error.toString();
             });
           }
-          _updateHiveError(task, error.toString());
+          context.showErrorSnackBar(message: 'Lỗi download: $error');
         },
         onDone: () {
           if (!mounted) return;
-          _downloadAndFinalize(task, localPath);
+          _downloadRepository.downloadAndFinalize(task).then((_) {
+            if (mounted) {
+              _loadDownloadHistory();
+            }
+          });
         },
       );
     } catch (e) {
       if (!mounted) return;
-      if (mounted) {
-        setState(() {
-          task.status = _DownloadStatus.failed;
-          task.error = e.toString();
-        });
-      }
-      _updateHiveError(task, e.toString());
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Lỗi bắt đầu tải: $e')),
-      );
+      context.showErrorSnackBar(message: 'Lỗi bắt đầu tải: $e');
     }
   }
 
-  Future<void> _saveToHive(_DownloadTask task,
-      {required DownloadStatus status}) async {
-    final fileModel = FileModel(
-      id: task.id,
-      name: task.fileName,
-      extension: task.fileExtension,
-      base64Data: '',
-      size: 0,
-      createdAt: DateTime.now(),
-      originalPath: task.url,
-      downloadId: task.downloadId,
-      status: status,
-      progress: 0.0,
-      downloadSpeed: null,
-      eta: null,
-      errorMessage: null,
-      completedAt: null,
-      fileType: _detectFileType(task.fileExtension),
-      duration: null,
-      resolution: null,
-      metadata: null,
-      isInTrash: false,
-      deletedAt: null,
-    );
-
-    await HiveBoxes.getFilesBox().put(fileModel.id, fileModel);
-  }
-
-  Future<void> _updateHiveProgress(
-      _DownloadTask task, double progress, String speed, String eta) async {
-    final current = HiveBoxes.getFilesBox().get(task.id);
-    if (current != null) {
-      await HiveBoxes.getFilesBox().put(
-        task.id,
-        current.copyWith(
-          status: DownloadStatus.downloading,
-          progress: progress,
-          downloadSpeed: speed,
-          eta: eta,
-        ),
-      );
-    }
-  }
-
-  Future<void> _updateHiveCompleted(_DownloadTask task) async {
-    final current = HiveBoxes.getFilesBox().get(task.id);
-    if (current != null) {
-      await HiveBoxes.getFilesBox().put(
-        task.id,
-        current.copyWith(
-          status: DownloadStatus.completed,
-          progress: 100.0,
-          completedAt: DateTime.now(),
-        ),
-      );
-    }
-  }
-
-  // Fetch filename from /download-info then GET /download/{id}/file, save to local path
-
-  String? _deriveFileNameFromUrl(String url) {
-    final uri = Uri.tryParse(url);
-    if (uri == null) return null;
-    if (uri.pathSegments.isEmpty) return null;
-    return uri.pathSegments.last;
-  }
-
-  Future<void> _updateHiveError(_DownloadTask task, String error) async {
-    final current = HiveBoxes.getFilesBox().get(task.id);
-    if (current != null) {
-      await HiveBoxes.getFilesBox().put(
-        task.id,
-        current.copyWith(
-          status: DownloadStatus.failed,
-          errorMessage: error,
-        ),
-      );
-    }
-  }
-
-  Future<void> _cancelDownload(_DownloadTask task) async {
-    if (task.downloadId != null) {
-      await _downloadService.cancelDownload(task.downloadId!);
-    }
-
-    task.subscription?.cancel();
-    if (mounted) {
-      setState(() {
-        task.status = _DownloadStatus.cancelled;
-      });
-    }
-
-    // Update Hive
-    final current = HiveBoxes.getFilesBox().get(task.id);
-    if (current != null) {
-      await HiveBoxes.getFilesBox().put(
-        task.id,
-        current.copyWith(
-          status: DownloadStatus.cancelled,
-          errorMessage: 'Cancelled by user',
-        ),
-      );
-    }
-  }
-
-  Future<void> _downloadAndFinalize(
-      _DownloadTask task, String localPath) async {
+  Future<void> _pauseDownload(DownloadTask task) async {
     try {
-      final startTime = DateTime.now();
-      print('🚀 Starting file download from backend...');
+      final success = await _downloadRepository.pauseDownload(task);
 
-      // Get download info to get filename
-      final info = await _downloadService.getDownloadInfo(task.downloadId!);
-      final filename = info['filename']?.toString() ?? task.suggestedFilename;
-      final size = (info['fileSize'] as num?)?.toInt();
+      if (success) {
+        // Cancel progress monitoring when paused
+        task.subscription?.cancel();
+        task.subscription = null;
 
-      if (filename == null) {
-        throw Exception('No filename available from backend');
+        if (mounted) {
+          setState(() {});
+        }
+        context.showSuccessSnackBar(message: 'Tạm dừng tải xuống');
+      } else {
+        context.showErrorSnackBar(
+            message: 'Không thể tạm dừng - kiểm tra kết nối backend');
       }
-
-      print('📁 File info: $filename, size: ${size ?? 'unknown'} bytes');
-
-      // Download file from backend to local path using new API with progress
-      await _downloadService.downloadFileToLocalWithProgress(
-        task.downloadId!,
-        localPath,
-        onProgress: (received, total) {
-          if (total != -1) {
-            final progress = (received / total * 100);
-            print(
-                '📥 Downloading file: ${progress.toStringAsFixed(1)}% (${received}/${total} bytes)');
-            // Có thể update UI progress ở đây
-          }
-        },
-      );
-
-      final endTime = DateTime.now();
-      final duration = endTime.difference(startTime);
-      print('✅ File download completed in ${duration.inMilliseconds}ms');
-
-      // Update Hive with local path and size
-      final current = HiveBoxes.getFilesBox().get(task.id);
-      if (current != null) {
-        await HiveBoxes.getFilesBox().put(
-          task.id,
-          current.copyWith(
-            originalPath: localPath,
-            size: size ?? current.size,
-          ),
-        );
-      }
-
-      task.animTimer?.cancel();
-      if (!mounted) return;
-      if (mounted) {
-        setState(() {
-          task.progress = 100.0;
-          task.targetProgress = 100.0;
-          task.status = _DownloadStatus.completed;
-        });
-      }
-      await _updateHiveCompleted(task);
-      if (!mounted) return;
-
-      // Reload history to show the newly completed download
-      await _loadDownloadHistory();
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(
-                'Hoàn thành: ${task.fileName} (${duration.inMilliseconds}ms)')),
-      );
     } catch (e) {
-      _updateHiveError(task, 'Download failed: $e');
-      if (!mounted) return;
-      if (mounted) {
-        setState(() {
-          task.status = _DownloadStatus.failed;
-          task.error = e.toString();
-        });
-      }
+      context.showErrorSnackBar(message: 'Lỗi tạm dừng: $e');
     }
   }
 
-  FileType _detectFileType(String extension) {
-    switch (extension.toLowerCase()) {
-      case 'mp4':
-      case 'avi':
-      case 'mov':
-      case 'mkv':
-      case 'webm':
-        return FileType.video;
-      case 'mp3':
-      case 'wav':
-      case 'aac':
-      case 'm4a':
-        return FileType.audio;
-      case 'jpg':
-      case 'jpeg':
-      case 'png':
-      case 'gif':
-      case 'webp':
-        return FileType.image;
-      case 'pdf':
-      case 'doc':
-      case 'docx':
-      case 'txt':
-        return FileType.document;
-      case 'zip':
-      case 'rar':
-      case '7z':
-        return FileType.archive;
-      default:
-        return FileType.other;
+  Future<void> _resumeDownload(DownloadTask task) async {
+    try {
+      final success = await _downloadRepository.resumeDownload(task);
+
+      if (success) {
+        // Cancel any existing subscription before starting new one
+        task.subscription?.cancel();
+
+        // Restart progress monitoring
+        task.subscription =
+            _downloadRepository.watchDownloadProgress(task).listen(
+          (updatedTask) {
+            if (!mounted) return;
+
+            // Start/continue animation timer
+            const tick = Duration(milliseconds: 80);
+            task.animTimer ??= Timer.periodic(tick, (_) {
+              if (!mounted) return;
+              if (task.status != DownloadStatus.downloading) return;
+              final delta = task.targetProgress - task.progress;
+              if (delta.abs() < 0.1) {
+                if (mounted) {
+                  setState(() => task.progress = task.targetProgress);
+                }
+                return;
+              }
+              final step = (delta.abs() * 0.25).clamp(0.2, 3.0);
+              final next = task.progress + (delta.isNegative ? -step : step);
+              if (mounted) {
+                setState(() => task.progress = next.clamp(0.0, 100.0));
+              }
+            });
+
+            if (updatedTask.progress >= 100.0) {
+              task.subscription?.cancel();
+              _downloadRepository.downloadAndFinalize(task).then((_) {
+                if (mounted) {
+                  _loadDownloadHistory();
+                }
+              });
+              return;
+            }
+
+            if (mounted) {
+              setState(() {});
+            }
+          },
+          onError: (error) {
+            if (!mounted) return;
+            if (mounted) {
+              setState(() {
+                task.updateStatus(DownloadStatus.failed);
+                task.error = error.toString();
+              });
+            }
+          },
+          onDone: () {
+            if (!mounted) return;
+            _downloadRepository.downloadAndFinalize(task).then((_) {
+              if (mounted) {
+                _loadDownloadHistory();
+              }
+            });
+          },
+        );
+
+        if (mounted) {
+          setState(() {});
+        }
+
+        context.showSuccessSnackBar(message: 'Tiếp tục tải xuống');
+      } else {
+        context.showErrorSnackBar(
+            message: 'Không thể tiếp tục - kiểm tra kết nối backend');
+      }
+    } catch (e) {
+      context.showErrorSnackBar(message: 'Lỗi tiếp tục: $e');
+    }
+  }
+
+  Future<void> _cancelDownload(DownloadTask task) async {
+    try {
+      await _downloadRepository.cancelDownload(task);
+
+      task.subscription?.cancel();
+      if (mounted) {
+        setState(() {});
+      }
+      context.showInfoSnackBar(message: 'Đã hủy tải xuống');
+    } catch (e) {
+      context.showErrorSnackBar(message: 'Lỗi hủy download: $e');
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        centerTitle: true,
-        title: const Text(
-          'Downloads',
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        elevation: 0,
-        toolbarHeight: 65,
-        actions: [
-          Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: GestureDetector(
-              onTap: _loadDownloadHistory,
-              child: Container(
-                width: 35,
-                height: 35,
-                decoration: const BoxDecoration(
-                  color: Colors.blue,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.refresh, color: Colors.white),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: GestureDetector(
-              onTap: _showAddDownloadDialog,
-              child: Container(
-                width: 35,
-                height: 35,
-                decoration: const BoxDecoration(
-                  color: Colors.deepPurpleAccent,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.download, color: Colors.white),
-              ),
-            ),
-          )
-        ],
-      ),
+      backgroundColor: const Color(0xFFF8F9FA),
       body: DefaultTabController(
         length: 2,
-        child: Column(
-          children: [
-            const TabBar(
-              labelColor: Colors.deepPurpleAccent,
-              unselectedLabelColor: Colors.grey,
-              indicatorColor: Colors.deepPurpleAccent,
-              tabs: [
-                Tab(text: 'Đang tải'),
-                Tab(text: 'Lịch sử'),
-              ],
-            ),
-            Expanded(
-              child: TabBarView(
-                children: [
-                  // Active Downloads Tab
-                  Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: _tasks.isEmpty
-                        ? const Center(
-                            child: Text(
-                              'Chưa có tác vụ tải xuống',
-                              style:
-                                  TextStyle(fontSize: 16, color: Colors.grey),
-                            ),
-                          )
-                        : ListView.separated(
-                            itemCount: _tasks.length,
-                            separatorBuilder: (_, __) =>
-                                const Divider(height: 1),
-                            itemBuilder: (context, index) {
-                              final task = _tasks[index];
-                              return ListTile(
-                                leading: CircleAvatar(
-                                  backgroundColor: _getStatusColor(task.status),
-                                  child: Icon(
-                                    _getStatusIcon(task.status),
-                                    color: Colors.white,
-                                    size: 20,
-                                  ),
-                                ),
-                                title: Text(
-                                  task.fileName,
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w600),
-                                ),
-                                subtitle: Column(
+        child: NestedScrollView(
+          headerSliverBuilder: (context, innerBoxIsScrolled) {
+            return [
+              // Custom App Bar với gradient đẹp
+              SliverAppBar(
+                expandedHeight: 100.0,
+                floating: false,
+                pinned: true,
+                backgroundColor: Colors.white,
+                elevation: 0,
+                flexibleSpace: FlexibleSpaceBar(
+                  background: Container(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Color(0xFF667eea),
+                          Color(0xFF764ba2),
+                          Color(0xFF6B73FF),
+                          Color(0xFF9B59B6),
+                        ],
+                        stops: [0.0, 0.3, 0.7, 1.0],
+                      ),
+                    ),
+                    child: SafeArea(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 20, vertical: 15),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const SizedBox(height: 8),
-                                    LinearProgressIndicator(
-                                      value:
-                                          (task.progress / 100).clamp(0.0, 1.0),
-                                      backgroundColor: Colors.grey.shade200,
-                                      valueColor: AlwaysStoppedAnimation<Color>(
-                                        _getStatusColor(task.status),
+                                    Text(
+                                      'Downloads',
+                                      style: TextStyle(
+                                        fontSize: 28,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.white,
+                                        shadows: [
+                                          Shadow(
+                                            color:
+                                                Colors.black.withOpacity(0.1),
+                                            blurRadius: 4,
+                                            offset: const Offset(0, 2),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
-                                      '${task.progress.toStringAsFixed(0)}% ${task.speed} ${task.eta}',
-                                      style: const TextStyle(fontSize: 12),
-                                    ),
-                                    if (task.status == _DownloadStatus.failed)
-                                      Text(
-                                        'Lỗi: ${task.error}',
-                                        style: const TextStyle(
-                                            color: Colors.red, fontSize: 12),
+                                      'Quản lý tải xuống của bạn',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        color: Colors.white.withOpacity(0.8),
+                                        fontWeight: FontWeight.w300,
                                       ),
+                                    ),
                                   ],
                                 ),
-                                trailing: task.downloadId != null
-                                    ? IconButton(
-                                        icon: const Icon(Icons.close),
-                                        onPressed: () => _cancelDownload(task),
-                                      )
-                                    : null,
-                              );
-                            },
-                          ),
-                  ),
-                  // History Tab
-                  _history.isEmpty
-                      ? const Center(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.history,
-                                size: 64,
-                                color: Colors.grey,
-                              ),
-                              SizedBox(height: 16),
-                              Text(
-                                'Chưa có lịch sử tải xuống',
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  color: Colors.grey,
-                                  fontWeight: FontWeight.w500,
+                                Row(
+                                  children: [
+                                    _buildActionButton(
+                                      icon: Icons.refresh_rounded,
+                                      onTap: _loadDownloadHistory,
+                                      color: Colors.white.withOpacity(0.2),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    _buildActionButton(
+                                      icon: Icons.add_rounded,
+                                      onTap: _showAddDownloadDialog,
+                                      color: Colors.white.withOpacity(0.2),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                              SizedBox(height: 8),
-                              Text(
-                                'Các file đã tải sẽ hiển thị ở đây',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: Colors.grey,
-                                ),
-                              ),
-                            ],
-                          ),
-                        )
-                      : RefreshIndicator(
-                          onRefresh: _loadDownloadHistory,
-                          child: ListView.builder(
-                            padding: const EdgeInsets.all(16),
-                            itemCount: _history.length,
-                            itemBuilder: (context, index) {
-                              final file = _history[index];
-                              return HistoryItemWidget(
-                                file: file,
-                                onTap: () => _openFile(file),
-                              );
-                            },
-                          ),
+                              ],
+                            ),
+                          ],
                         ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              // Custom Tab Bar
+              SliverPersistentHeader(
+                pinned: true,
+                delegate: _SliverAppBarDelegate(
+                  TabBar(
+                    labelColor: const Color(0xFF667eea),
+                    unselectedLabelColor: Colors.grey[600],
+                    indicatorColor: const Color(0xFF667eea),
+                    indicatorWeight: 3,
+                    indicatorSize: TabBarIndicatorSize.label,
+                    labelStyle: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    unselectedLabelStyle: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    tabs: const [
+                      Tab(
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.download_rounded, size: 18),
+                            SizedBox(width: 8),
+                            Text('Đang tải'),
+                          ],
+                        ),
+                      ),
+                      Tab(
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.history_rounded, size: 18),
+                            SizedBox(width: 8),
+                            Text('Lịch sử'),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ];
+          },
+          body: TabBarView(
+            children: [
+              // Active Downloads Tab
+              _tasks.isEmpty
+                  ? _buildEmptyState(
+                      icon: Icons.download_rounded,
+                      title: 'Chưa có tác vụ tải xuống',
+                      subtitle: 'Thêm link tải xuống để bắt đầu',
+                      buttonText: 'Thêm tải xuống',
+                      onButtonTap: _showAddDownloadDialog,
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.all(16),
+                      itemCount: _tasks.length,
+                      itemBuilder: (context, index) {
+                        final task = _tasks[index];
+                        return DownTaskItem(
+                          task: task,
+                          onPause: () => _pauseDownload(task),
+                          onResume: () => _resumeDownload(task),
+                          onCancel: () => _cancelDownload(task),
+                        );
+                      },
+                    ),
+              // History Tab
+              _history.isEmpty
+                  ? _buildEmptyState(
+                      icon: Icons.history_rounded,
+                      title: 'Chưa có lịch sử tải xuống',
+                      subtitle: 'Các file đã tải sẽ hiển thị ở đây',
+                      buttonText: 'Làm mới',
+                      onButtonTap: _loadDownloadHistory,
+                    )
+                  : RefreshIndicator(
+                      onRefresh: _loadDownloadHistory,
+                      child: ListView.builder(
+                        padding: const EdgeInsets.all(16),
+                        itemCount: _history.length,
+                        itemBuilder: (context, index) {
+                          final file = _history[index];
+                          return HistoryItemWidget(
+                            file: file,
+                            onTap: () => _openFile(file),
+                          );
+                        },
+                      ),
+                    ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openFile(FileModel file) async {
+    try {
+      await _downloadRepository.openFile(file);
+      context.showSuccessSnackBar(message: 'Mở file: ${file.name}');
+    } catch (e) {
+      context.showErrorSnackBar(message: 'Lỗi mở file: $e');
+    }
+  }
+
+  Widget _buildActionButton({
+    required IconData icon,
+    required VoidCallback onTap,
+    required Color color,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: Colors.white.withOpacity(0.3),
+            width: 1,
+          ),
+        ),
+        child: Icon(
+          icon,
+          color: Colors.white,
+          size: 20,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyState({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required String buttonText,
+    required VoidCallback onButtonTap,
+  }) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32.0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 120,
+              height: 120,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [
+                    Color(0xFF667eea),
+                    Color(0xFF764ba2),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(60),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF667eea).withOpacity(0.3),
+                    blurRadius: 20,
+                    offset: const Offset(0, 10),
+                  ),
                 ],
+              ),
+              child: Icon(
+                icon,
+                size: 60,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 32),
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF2C3E50),
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              subtitle,
+              style: TextStyle(
+                fontSize: 16,
+                color: Colors.grey[600],
+                height: 1.5,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 32),
+            Container(
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [
+                    Color(0xFF667eea),
+                    Color(0xFF764ba2),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(25),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF667eea).withOpacity(0.3),
+                    blurRadius: 15,
+                    offset: const Offset(0, 5),
+                  ),
+                ],
+              ),
+              child: ElevatedButton(
+                onPressed: onButtonTap,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.transparent,
+                  shadowColor: Colors.transparent,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 32,
+                    vertical: 16,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(25),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.add_rounded,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      buttonText,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
@@ -712,153 +622,30 @@ class _DownloadPageState extends State<DownloadPage> {
       ),
     );
   }
-
-  Color _getStatusColor(_DownloadStatus status) {
-    switch (status) {
-      case _DownloadStatus.pending:
-        return Colors.orange;
-      case _DownloadStatus.downloading:
-        return Colors.blue;
-      case _DownloadStatus.completed:
-        return Colors.green;
-      case _DownloadStatus.failed:
-        return Colors.red;
-      case _DownloadStatus.cancelled:
-        return Colors.grey;
-    }
-  }
-
-  IconData _getStatusIcon(_DownloadStatus status) {
-    switch (status) {
-      case _DownloadStatus.pending:
-        return Icons.schedule;
-      case _DownloadStatus.downloading:
-        return Icons.download;
-      case _DownloadStatus.completed:
-        return Icons.check;
-      case _DownloadStatus.failed:
-        return Icons.error;
-      case _DownloadStatus.cancelled:
-        return Icons.cancel;
-    }
-  }
-
-  String _getFileExtensionFromFilename(String filename) {
-    if (filename.isEmpty) return 'bin';
-    final dotIndex = filename.lastIndexOf('.');
-    return dotIndex > 0
-        ? filename.substring(dotIndex + 1).toLowerCase()
-        : 'bin';
-  }
-
-  FileType _detectFileTypeFromExtension(String extension) {
-    switch (extension.toLowerCase()) {
-      case 'mp4':
-      case 'avi':
-      case 'mov':
-      case 'mkv':
-      case 'webm':
-        return FileType.video;
-      case 'mp3':
-      case 'wav':
-      case 'aac':
-      case 'm4a':
-        return FileType.audio;
-      case 'jpg':
-      case 'jpeg':
-      case 'png':
-      case 'gif':
-      case 'webp':
-        return FileType.image;
-      case 'pdf':
-      case 'doc':
-      case 'docx':
-      case 'txt':
-        return FileType.document;
-      case 'zip':
-      case 'rar':
-      case '7z':
-        return FileType.archive;
-      default:
-        return FileType.other;
-    }
-  }
-
-  Future<void> _openFile(FileModel file) async {
-    try {
-      if (file.originalPath != null && file.originalPath!.isNotEmpty) {
-        // File is stored locally
-        final filePath = file.originalPath!;
-        final fileExists = await File(filePath).exists();
-
-        if (fileExists) {
-          // Use open_filex package to open the file
-          // You might need to add this package to pubspec.yaml
-          // import 'package:open_filex/open_filex.dart';
-          // await OpenFilex.open(filePath);
-
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Mở file: $filePath')),
-          );
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('File không tồn tại')),
-          );
-        }
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Không thể mở file này')),
-        );
-      }
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Lỗi mở file: $e')),
-      );
-    }
-  }
 }
 
-enum _DownloadStatus { pending, downloading, completed, failed, cancelled }
+class _SliverAppBarDelegate extends SliverPersistentHeaderDelegate {
+  final TabBar _tabBar;
 
-class _DownloadTask {
-  _DownloadTask({
-    required this.id,
-    required this.url,
-    required this.threads,
-  });
+  _SliverAppBarDelegate(this._tabBar);
 
-  final String id;
-  final String url;
-  final int threads;
-  String? downloadId;
-  String? filePath;
-  String? suggestedFilename;
-  double progress = 0.0;
-  String speed = '';
-  String eta = '';
-  _DownloadStatus status = _DownloadStatus.pending;
-  String? error;
-  StreamSubscription<Map<String, dynamic>>? subscription;
-  // UI animation helpers
-  double targetProgress = 0.0;
-  Timer? animTimer;
+  @override
+  double get minExtent => _tabBar.preferredSize.height;
 
-  String get fileName => _getFileName(url);
-  String get fileExtension => _getFileExtension(url);
+  @override
+  double get maxExtent => _tabBar.preferredSize.height;
 
-  String _getFileName(String url) {
-    final uri = Uri.tryParse(url);
-    final last =
-        uri?.pathSegments.isNotEmpty == true ? uri!.pathSegments.last : url;
-    final dotIndex = last.lastIndexOf('.');
-    return dotIndex > 0 ? last.substring(0, dotIndex) : last;
+  @override
+  Widget build(
+      BuildContext context, double shrinkOffset, bool overlapsContent) {
+    return Container(
+      color: Colors.white,
+      child: _tabBar,
+    );
   }
 
-  String _getFileExtension(String url) {
-    final uri = Uri.tryParse(url);
-    final last =
-        uri?.pathSegments.isNotEmpty == true ? uri!.pathSegments.last : url;
-    final dotIndex = last.lastIndexOf('.');
-    return dotIndex > 0 ? last.substring(dotIndex + 1).toLowerCase() : 'bin';
+  @override
+  bool shouldRebuild(_SliverAppBarDelegate oldDelegate) {
+    return false;
   }
 }

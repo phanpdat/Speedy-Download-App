@@ -19,8 +19,8 @@ class DownloadService {
   static Dio _createDio(String baseUrl) {
     return Dio(BaseOptions(
       baseUrl: baseUrl,
-      connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 30),
+      connectTimeout: const Duration(seconds: 5),
+      receiveTimeout: const Duration(seconds: 10),
       headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
@@ -416,22 +416,66 @@ class DownloadService {
     }
   }
 
-  Future<bool> pauseDownload(String downloadId) async {
+  /// Pause a download
+  Future<bool> pauseDownload(String downloadId, {String? jwt}) async {
     try {
-      final resp = await _dio.post('/download/$downloadId/pause');
-      return resp.statusCode == 200;
+      print('⏸️ Pausing download: $downloadId');
+      final response = await _dio.post(
+        '/download/$downloadId/pause',
+        options: Options(headers: {
+          if (jwt != null) 'Authorization': 'Bearer $jwt',
+        }),
+      );
+
+      print('📡 Response status: ${response.statusCode}');
+      print('📡 Response data: ${response.data}');
+
+      return response.statusCode != null &&
+          response.statusCode! >= 200 &&
+          response.statusCode! < 300;
+    } on DioException catch (e) {
+      print('❌ DioException pause: ${e.type} - ${e.message}');
+      if (e.response != null) {
+        print(
+            '❌ Response status: ${e.response?.statusCode}, data: ${e.response?.data}');
+      } else {
+        print('❌ No response -> network/connectivity issue');
+      }
+      return false;
     } catch (e) {
-      print('❌ Pause failed: $e');
+      print('❌ Unknown error pause: $e');
       return false;
     }
   }
 
-  Future<bool> resumeDownload(String downloadId) async {
+  /// Resume a download
+  Future<bool> resumeDownload(String downloadId, {String? jwt}) async {
     try {
-      final resp = await _dio.post('/download/$downloadId/resume');
-      return resp.statusCode == 200;
+      print('▶️ Resuming download: $downloadId');
+      final response = await _dio.post(
+        '/download/$downloadId/resume',
+        options: Options(headers: {
+          if (jwt != null) 'Authorization': 'Bearer $jwt',
+        }),
+      );
+
+      print('📡 Response status: ${response.statusCode}');
+      print('📡 Response data: ${response.data}');
+
+      return response.statusCode != null &&
+          response.statusCode! >= 200 &&
+          response.statusCode! < 300;
+    } on DioException catch (e) {
+      print('❌ DioException resume: ${e.type} - ${e.message}');
+      if (e.response != null) {
+        print(
+            '❌ Response status: ${e.response?.statusCode}, data: ${e.response?.data}');
+      } else {
+        print('❌ No response -> network/connectivity issue');
+      }
+      return false;
     } catch (e) {
-      print('❌ Resume failed: $e');
+      print('❌ Unknown error resume: $e');
       return false;
     }
   }

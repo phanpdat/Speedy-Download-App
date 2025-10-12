@@ -1,10 +1,5 @@
 import 'package:flutter/material.dart';
-
-class DownloadDialogResult {
-  DownloadDialogResult({required this.url, required this.threads});
-  final String url;
-  final int threads;
-}
+import '../../../../core/models/download_dialog_result.dart';
 
 class DownloadLinkDialog extends StatefulWidget {
   const DownloadLinkDialog({super.key, this.initialThreads = 4});
@@ -24,7 +19,7 @@ class _DownloadLinkDialogState extends State<DownloadLinkDialog> {
     super.initState();
     _urlController = TextEditingController(
         text:
-            'https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_3.35.3-stable.zip');
+            'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4');
     _threadsController = TextEditingController(
       text: widget.initialThreads.toString(),
     );

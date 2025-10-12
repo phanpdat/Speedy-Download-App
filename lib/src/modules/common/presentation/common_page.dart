@@ -19,7 +19,7 @@ class CommonPage extends StatefulWidget {
 class _CommonPageState extends State<CommonPage>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
-  final bool _isEditMode = false;
+  bool _isEditMode = false;
 
   final iconList = [
     FontAwesomeIcons.globe,
@@ -45,6 +45,12 @@ class _CommonPageState extends State<CommonPage>
   void dispose() {
     _tabController.dispose();
     super.dispose();
+  }
+
+  void _onEditModeChanged(bool isEditMode) {
+    setState(() {
+      _isEditMode = isEditMode;
+    });
   }
 
   @override
@@ -137,7 +143,7 @@ class _CommonPageState extends State<CommonPage>
           children: [
             const HomePage(),
             const DownloadPage(),
-            const FilePage(),
+            FilePage(onEditModeChanged: _onEditModeChanged),
             const SettingPage(),
           ],
         ),

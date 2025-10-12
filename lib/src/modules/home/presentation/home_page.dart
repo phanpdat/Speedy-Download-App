@@ -31,34 +31,34 @@ class _HomePageState extends State<HomePage> {
   void _initializeWebView() {
     try {
       _controller = WebViewController()
-        ..setJavaScriptMode(JavaScriptMode.unrestricted)
-        ..setNavigationDelegate(
-          NavigationDelegate(
-            onPageStarted: (String url) {
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onPageStarted: (String url) {
               if (mounted) {
                 setState(() {
                   _isLoading = true;
                 });
               }
-            },
-            onPageFinished: (String url) {
+          },
+          onPageFinished: (String url) {
               if (mounted) {
                 setState(() {
                   _isLoading = false;
                   _currentUrl = url;
                 });
               }
-            },
-            onWebResourceError: (WebResourceError error) {
+          },
+          onWebResourceError: (WebResourceError error) {
               print('WebView error: ${error.description}');
               if (mounted) {
                 setState(() {
                   _webViewError = true;
                   _isLoading = false;
                 });
-              }
-            },
-          ),
+            }
+          },
+        ),
         );
 
       // Load URL after a longer delay to ensure platform is ready
@@ -86,33 +86,128 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      body: Column(
-        children: [
-          // Custom App Bar
-          _buildCustomAppBar(),
-
-          // Loading Indicator
-          if (_isLoading)
-            Container(
-              height: 3.h,
-              child: const LinearProgressIndicator(
-                backgroundColor: Colors.grey,
-                valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF4285F4)),
+      body: NestedScrollView(
+        headerSliverBuilder: (context, innerBoxIsScrolled) {
+          return [
+            // Custom App Bar với gradient đẹp
+            SliverAppBar(
+              expandedHeight: 100.0,
+              floating: false,
+              pinned: true,
+              backgroundColor: Colors.white,
+              elevation: 0,
+              automaticallyImplyLeading: false,
+              flexibleSpace: FlexibleSpaceBar(
+                background: Container(
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color(0xFF667eea),
+                        Color(0xFF764ba2),
+                        Color(0xFF6B73FF),
+                        Color(0xFF9B59B6),
+                      ],
+                      stops: [0.0, 0.3, 0.7, 1.0],
+                    ),
+                  ),
+                  child: SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 20, vertical: 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Browser',
+                                    style: TextStyle(
+                                      fontSize: 24,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.white,
+                                      shadows: [
+                                        Shadow(
+                                          color: Colors.black.withOpacity(0.1),
+                                          blurRadius: 4,
+                                          offset: const Offset(0, 2),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Duyệt web nhanh chóng',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.white.withOpacity(0.8),
+                                      fontWeight: FontWeight.w300,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Row(
+                                children: [
+                                  _buildActionButton(
+                                    icon: Icons.refresh,
+                                    onTap: () => _controller.reload(),
+                                    color: Colors.white.withOpacity(0.2),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  _buildActionButton(
+                                    icon: Icons.share,
+                                    onTap: () {
+                                      // TODO: Implement share functionality
+                                    },
+                                    color: Colors.white.withOpacity(0.2),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
+          ];
+        },
+        body: Column(
+          children: [
+            // Navigation Bar
+            _buildNavigationBar(),
 
-          // WebView or Fallback
-          Expanded(
-            child: _webViewError
-                ? _buildFallbackUI()
-                : WebViewWidget(controller: _controller),
-          ),
-        ],
+            // Loading Indicator
+            if (_isLoading && !_webViewError)
+              Container(
+                height: 3.h,
+                child: const LinearProgressIndicator(
+                  backgroundColor: Colors.grey,
+                  valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF4285F4)),
+                ),
+              ),
+
+            // WebView or Fallback
+            Expanded(
+              child: _webViewError
+                  ? _buildFallbackUI()
+                  : WebViewWidget(controller: _controller),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildCustomAppBar() {
+  Widget _buildNavigationBar() {
     return Container(
       padding: EdgeInsets.only(
         top: MediaQuery.of(context).padding.top + 8.h,
@@ -318,6 +413,33 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildActionButton({
+    required IconData icon,
+    required VoidCallback onTap,
+    required Color color,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: Colors.white.withOpacity(0.3),
+            width: 1,
+          ),
+        ),
+        child: Icon(
+          icon,
+          color: Colors.white,
+          size: 18,
+        ),
       ),
     );
   }
