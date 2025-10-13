@@ -29,6 +29,8 @@ class _LoginPageState extends State<LoginPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: Container(
+        height: double.infinity,
+        width: double.infinity,
         decoration: const BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
@@ -373,7 +375,9 @@ class _LoginPageState extends State<LoginPage> {
           ),
         ),
         TextButton(
-          onPressed: () {},
+          onPressed: () {
+            context.router.push(const RegisterRoute());
+          },
           child: Text(
             'Đăng ký ngay',
             style: TextStyle(
