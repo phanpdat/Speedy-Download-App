@@ -4,7 +4,7 @@
     <application
         android:label="Speedy Download"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/launcher_icon">
         <activity
             android:name="com.speedy.downloadapp.MainActivity"
             android:exported="true"
