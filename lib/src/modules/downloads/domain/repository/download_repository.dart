@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/data/local/hive/hivebox/hive_boxes.dart';
 import '../../../../core/data/local/hive/models/file_model.dart';
 import '../../../../core/models/models.dart';
@@ -37,7 +38,7 @@ class DownloadRepository {
       task.suggestedFilename = suggestedName;
 
       final resultMap = await _downloadService.startDownload(
-        userId: 1, // Default user ID
+        userId: await _getSavedUserId(),
         url: url,
         filename: suggestedName,
         threads: threads,
@@ -239,8 +240,8 @@ class DownloadRepository {
   Future<List<FileModel>> loadDownloadHistory() async {
     try {
       try {
-        final backendHistory =
-            await _downloadService.getDownloadHistory(userId: 1);
+        final backendHistory = await _downloadService.getDownloadHistory(
+            userId: await _getSavedUserId());
         print('📋 Loaded ${backendHistory.length} items from backend history');
 
         if (backendHistory.isEmpty) {
@@ -331,6 +332,28 @@ class DownloadRepository {
     } catch (e) {
       print('❌ Error loading download history: $e');
       return [];
+    }
+  }
+
+  // Delete a history record from backend by download uuid
+  Future<bool> deleteHistoryByUuid(String uuid) async {
+    try {
+      final ok = await _downloadService.deleteHistoryItem(
+        uuid: uuid,
+        userId: await _getSavedUserId(),
+      );
+      return ok;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  Future<int> _getSavedUserId() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getInt('user_id') ?? 1;
+    } catch (_) {
+      return 1;
     }
   }
 

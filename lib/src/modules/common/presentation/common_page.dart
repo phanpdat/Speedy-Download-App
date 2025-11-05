@@ -7,6 +7,7 @@ import '../../home/presentation/home_page.dart';
 import '../../downloads/presentation/download_page.dart';
 import '../../File/presentation/file_page.dart';
 import '../../setting/presentation/setting_page.dart';
+import '../../scheduled_downloads/presentation/scheduled_download_page.dart';
 
 @RoutePage()
 class CommonPage extends StatefulWidget {
@@ -24,6 +25,7 @@ class _CommonPageState extends State<CommonPage>
   final iconList = [
     FontAwesomeIcons.globe,
     FontAwesomeIcons.download,
+    FontAwesomeIcons.clock,
     FontAwesomeIcons.folderOpen,
     FontAwesomeIcons.gear,
   ];
@@ -31,6 +33,7 @@ class _CommonPageState extends State<CommonPage>
   final List<String> labelList = [
     'Browse',
     'Download',
+    'Schedule',
     'Files',
     'Settings',
   ];
@@ -143,6 +146,7 @@ class _CommonPageState extends State<CommonPage>
           children: [
             const HomePage(),
             const DownloadPage(),
+            const ScheduledDownloadPage(),
             FilePage(onEditModeChanged: _onEditModeChanged),
             const SettingPage(),
           ],

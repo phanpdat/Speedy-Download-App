@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
+import '../../../core/services/auth_service.dart';
 import '../../app/app_router.dart';
+import 'domain/repository/auth_repo.dart';
+import '../../../common/widgets/simple_snackbar.dart';
 
 @RoutePage()
 class LoginPage extends StatefulWidget {
@@ -18,6 +21,8 @@ class _LoginPageState extends State<LoginPage> {
   final _passwordController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   bool _isPasswordVisible = false;
+  bool _isSubmitting = false;
+  final _authRepository = AuthRepository();
   @override
   void dispose() {
     _emailController.dispose();
@@ -269,11 +274,26 @@ class _LoginPageState extends State<LoginPage> {
         ],
       ),
       child: ElevatedButton(
-        onPressed: () {
-          context.router.replaceAll(
-            [HomeRoute()],
-          );
-        },
+        onPressed: _isSubmitting
+            ? null
+            : () async {
+                if (!_formKey.currentState!.validate()) return;
+                setState(() => _isSubmitting = true);
+                try {
+                  await _authRepository.login(
+                    username: _emailController.text.trim(),
+                    password: _passwordController.text,
+                  );
+                  if (!mounted) return;
+                  context.showSuccessSnackBar(message: 'Đăng nhập thành công');
+                  context.router.replaceAll([HomeRoute()]);
+                } catch (e) {
+                  if (!mounted) return;
+                  context.showErrorSnackBar(message: 'Đăng nhập thất bại: $e');
+                } finally {
+                  if (mounted) setState(() => _isSubmitting = false);
+                }
+              },
         style: ElevatedButton.styleFrom(
           backgroundColor: Colors.transparent,
           shadowColor: Colors.transparent,
@@ -338,7 +358,9 @@ class _LoginPageState extends State<LoginPage> {
         ],
       ),
       child: ElevatedButton.icon(
-        onPressed: () {},
+        onPressed: () {
+          AuthService().signInWithGoogle();
+        },
         style: ElevatedButton.styleFrom(
           backgroundColor: Colors.white,
           foregroundColor: const Color(0xFF2C3E50),

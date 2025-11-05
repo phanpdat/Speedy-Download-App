@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:auto_route/auto_route.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../app/app_router.dart';
+import '../../login/presentation/domain/repository/auth_repo.dart';
+import '../../../common/widgets/simple_snackbar.dart';
 
 @RoutePage()
 class SettingPage extends StatefulWidget {
@@ -12,15 +16,35 @@ class SettingPage extends StatefulWidget {
 class _SettingPageState extends State<SettingPage> {
   String _userName = 'John Doe';
   String _userEmail = 'john.doe@gmail.com';
+  int? _userId;
   String? _userPhotoUrl;
 
-  void _signOut() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Đã đăng xuất thành công'),
-        backgroundColor: Colors.green,
-      ),
-    );
+  @override
+  void initState() {
+    super.initState();
+    _loadUserFromPrefs();
+  }
+
+  Future<void> _loadUserFromPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final id = prefs.getInt('user_id');
+      final name = prefs.getString('user_name');
+      final email = prefs.getString('user_email');
+      if (!mounted) return;
+      setState(() {
+        _userId = id;
+        if (name != null && name.isNotEmpty) _userName = name;
+        if (email != null && email.isNotEmpty) _userEmail = email;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _signOut() async {
+    await AuthRepository().logout();
+    if (!mounted) return;
+    context.showSuccessSnackBar(message: 'Đã đăng xuất thành công');
+    context.router.replace(const LoginRoute());
   }
 
   void _editProfile() {
@@ -56,15 +80,14 @@ class _SettingPageState extends State<SettingPage> {
             child: const Text('Cancel'),
           ),
           TextButton(
-            onPressed: () {
+            onPressed: () async {
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.setString('user_name', _userName);
+              await prefs.setString('user_email', _userEmail);
+              if (!mounted) return;
               setState(() {});
               Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Profile updated successfully'),
-                  backgroundColor: Colors.green,
-                ),
-              );
+              context.showSuccessSnackBar(message: 'Cập nhật hồ sơ thành công');
             },
             child: const Text('Save'),
           ),
@@ -227,6 +250,15 @@ class _SettingPageState extends State<SettingPage> {
                         color: Colors.grey[600],
                       ),
                     ),
+                    if (_userId != null) const SizedBox(height: 4),
+                    if (_userId != null)
+                      Text(
+                        'User ID: ${_userId}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey[600],
+                        ),
+                      ),
                     const SizedBox(height: 16),
 
                     // Edit Profile Button

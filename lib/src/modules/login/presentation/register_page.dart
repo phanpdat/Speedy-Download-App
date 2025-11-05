@@ -2,6 +2,8 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
+import 'domain/repository/auth_repo.dart';
+import '../../../common/widgets/simple_snackbar.dart';
 
 @RoutePage()
 class RegisterPage extends StatefulWidget {
@@ -12,12 +14,16 @@ class RegisterPage extends StatefulWidget {
 }
 
 class _RegisterPageState extends State<RegisterPage> {
+  final _usernameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   bool _isPasswordVisible = false;
+  bool _isSubmitting = false;
+  final _authRepository = AuthRepository();
   @override
   void dispose() {
+    _usernameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -180,8 +186,8 @@ class _RegisterPageState extends State<RegisterPage> {
 
   Widget _buildUsernameField() {
     return TextFormField(
-      controller: _emailController,
-      keyboardType: TextInputType.emailAddress,
+      controller: _usernameController,
+      keyboardType: TextInputType.name,
       decoration: InputDecoration(
         labelText: 'Full Name',
         hintText: 'Nhập Tên của bạn',
@@ -203,7 +209,7 @@ class _RegisterPageState extends State<RegisterPage> {
       ),
       validator: (value) {
         if (value == null || value.isEmpty) {
-          return 'Vui lòng nhập email';
+          return 'Vui lòng nhập tên';
         }
 
         return null;
@@ -274,11 +280,27 @@ class _RegisterPageState extends State<RegisterPage> {
         ],
       ),
       child: ElevatedButton(
-        onPressed: () {
-          // context.router.replaceAll(
-          //   [HomeRoute()],
-          // );
-        },
+        onPressed: _isSubmitting
+            ? null
+            : () async {
+                if (!_formKey.currentState!.validate()) return;
+                setState(() => _isSubmitting = true);
+                try {
+                  await _authRepository.register(
+                    username: _emailController.text.trim(),
+                    password: _passwordController.text,
+                    fullName: _usernameController.text.trim(),
+                  );
+                  if (!mounted) return;
+                  context.showSuccessSnackBar(message: 'Đăng ký thành công');
+                  Navigator.of(context).pop();
+                } catch (e) {
+                  if (!mounted) return;
+                  context.showErrorSnackBar(message: 'Đăng ký thất bại: $e');
+                } finally {
+                  if (mounted) setState(() => _isSubmitting = false);
+                }
+              },
         style: ElevatedButton.styleFrom(
           backgroundColor: Colors.transparent,
           shadowColor: Colors.transparent,
@@ -287,7 +309,7 @@ class _RegisterPageState extends State<RegisterPage> {
           ),
         ),
         child: Text(
-          'Đăng nhập',
+          'Đăng Ký',
           style: TextStyle(
             fontSize: 16.sp,
             fontWeight: FontWeight.bold,

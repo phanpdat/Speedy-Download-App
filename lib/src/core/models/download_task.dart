@@ -25,8 +25,24 @@ class DownloadTask {
   });
 
   // Getters for file information
-  String get fileName => _getFileName(url);
-  String get fileExtension => _getFileExtension(url);
+  String get fileName {
+    // Use suggestedFilename if available, otherwise extract from URL
+    if (suggestedFilename != null && suggestedFilename!.isNotEmpty) {
+      return suggestedFilename!;
+    }
+    return _getFileName(url);
+  }
+
+  String get fileExtension {
+    // If suggestedFilename has extension, extract from it
+    if (suggestedFilename != null && suggestedFilename!.isNotEmpty) {
+      final dotIndex = suggestedFilename!.lastIndexOf('.');
+      if (dotIndex > 0 && dotIndex < suggestedFilename!.length - 1) {
+        return suggestedFilename!.substring(dotIndex + 1).toLowerCase();
+      }
+    }
+    return _getFileExtension(url);
+  }
 
   String _getFileName(String url) {
     final uri = Uri.tryParse(url);
@@ -38,10 +54,67 @@ class DownloadTask {
 
   String _getFileExtension(String url) {
     final uri = Uri.tryParse(url);
-    final last =
-        uri?.pathSegments.isNotEmpty == true ? uri!.pathSegments.last : url;
-    final dotIndex = last.lastIndexOf('.');
-    return dotIndex > 0 ? last.substring(dotIndex + 1).toLowerCase() : 'bin';
+    if (uri == null) return 'bin';
+
+    // Try to get extension from path
+    final pathSegments = uri.pathSegments;
+    if (pathSegments.isNotEmpty) {
+      final lastSegment = pathSegments.last;
+      final dotIndex = lastSegment.lastIndexOf('.');
+      if (dotIndex > 0 && dotIndex < lastSegment.length - 1) {
+        return lastSegment.substring(dotIndex + 1).toLowerCase();
+      }
+    }
+
+    // Try to get extension from query parameters (common for video URLs)
+    final queryParams = uri.queryParameters;
+    if (queryParams.containsKey('format')) {
+      return queryParams['format']!.toLowerCase();
+    }
+
+    // Try to detect from URL patterns
+    final urlLower = url.toLowerCase();
+    if (urlLower.contains('.mp4')) return 'mp4';
+    if (urlLower.contains('.avi')) return 'avi';
+    if (urlLower.contains('.mkv')) return 'mkv';
+    if (urlLower.contains('.mov')) return 'mov';
+    if (urlLower.contains('.wmv')) return 'wmv';
+    if (urlLower.contains('.flv')) return 'flv';
+    if (urlLower.contains('.webm')) return 'webm';
+    if (urlLower.contains('.m4v')) return 'm4v';
+
+    // Audio formats
+    if (urlLower.contains('.mp3')) return 'mp3';
+    if (urlLower.contains('.wav')) return 'wav';
+    if (urlLower.contains('.flac')) return 'flac';
+    if (urlLower.contains('.aac')) return 'aac';
+    if (urlLower.contains('.ogg')) return 'ogg';
+
+    // Document formats
+    if (urlLower.contains('.pdf')) return 'pdf';
+    if (urlLower.contains('.doc')) return 'doc';
+    if (urlLower.contains('.docx')) return 'docx';
+    if (urlLower.contains('.xls')) return 'xls';
+    if (urlLower.contains('.xlsx')) return 'xlsx';
+    if (urlLower.contains('.ppt')) return 'ppt';
+    if (urlLower.contains('.pptx')) return 'pptx';
+
+    // Image formats
+    if (urlLower.contains('.jpg') || urlLower.contains('.jpeg')) return 'jpg';
+    if (urlLower.contains('.png')) return 'png';
+    if (urlLower.contains('.gif')) return 'gif';
+    if (urlLower.contains('.bmp')) return 'bmp';
+    if (urlLower.contains('.webp')) return 'webp';
+
+    // Archive formats
+    if (urlLower.contains('.zip')) return 'zip';
+    if (urlLower.contains('.rar')) return 'rar';
+    if (urlLower.contains('.7z')) return '7z';
+    if (urlLower.contains('.tar')) return 'tar';
+    if (urlLower.contains('.gz')) return 'gz';
+
+    // Default fallback
+    return 'bin';
   }
 
   // Helper methods

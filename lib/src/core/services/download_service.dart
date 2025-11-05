@@ -17,69 +17,77 @@ class DownloadService {
   }
 
   static Dio _createDio(String baseUrl) {
-    return Dio(BaseOptions(
-      baseUrl: baseUrl,
-      connectTimeout: const Duration(seconds: 5),
-      receiveTimeout: const Duration(seconds: 10),
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
-    ));
+    return Dio(
+      BaseOptions(
+        baseUrl: baseUrl,
+        connectTimeout: const Duration(seconds: 5),
+        receiveTimeout: const Duration(seconds: 10),
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+      ),
+    );
   }
 
   void _setupInterceptors() {
     // Auth interceptor
-    _dio.interceptors.add(InterceptorsWrapper(
-      onRequest: (options, handler) async {
-        try {
-          final prefs = await SharedPreferences.getInstance();
-          final token = prefs.getString('access_token');
-          if (token != null && token.isNotEmpty) {
-            options.headers['Authorization'] = 'Bearer $token';
+    _dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) async {
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            final token = prefs.getString('access_token');
+            if (token != null && token.isNotEmpty) {
+              options.headers['Authorization'] = 'Bearer $token';
+            }
+          } catch (e) {
+            // Continue without token
           }
-        } catch (e) {
-          // Continue without token
-        }
-        handler.next(options);
-      },
-    ));
+          handler.next(options);
+        },
+      ),
+    );
 
     // Logging interceptor
-    _dio.interceptors.add(InterceptorsWrapper(
-      onRequest: (options, handler) {
-        print('🚀 ${options.method} ${options.uri}');
-        if (options.queryParameters.isNotEmpty) {
-          print('📋 Query: ${options.queryParameters}');
-        }
-        handler.next(options);
-      },
-      onResponse: (response, handler) {
-        print('✅ ${response.statusCode} ${response.requestOptions.uri}');
-        handler.next(response);
-      },
-      onError: (error, handler) {
-        print('❌ ${error.response?.statusCode} ${error.requestOptions.uri}');
-        print('Error: ${error.message}');
-        handler.next(error);
-      },
-    ));
+    _dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          print(' ${options.method} ${options.uri}');
+          if (options.queryParameters.isNotEmpty) {
+            print('Query: ${options.queryParameters}');
+          }
+          handler.next(options);
+        },
+        onResponse: (response, handler) {
+          print(' ${response.statusCode} ${response.requestOptions.uri}');
+          handler.next(response);
+        },
+        onError: (error, handler) {
+          print('${error.response?.statusCode} ${error.requestOptions.uri}');
+          print('Error: ${error.message}');
+          handler.next(error);
+        },
+      ),
+    );
 
     // Simple retry for timeout
-    _dio.interceptors.add(InterceptorsWrapper(
-      onError: (error, handler) async {
-        if (_shouldRetry(error)) {
-          try {
-            final response = await _dio.fetch(error.requestOptions);
-            handler.resolve(response);
-            return;
-          } catch (e) {
-            // Retry failed, continue with original error
+    _dio.interceptors.add(
+      InterceptorsWrapper(
+        onError: (error, handler) async {
+          if (_shouldRetry(error)) {
+            try {
+              final response = await _dio.fetch(error.requestOptions);
+              handler.resolve(response);
+              return;
+            } catch (e) {
+              // Retry failed, continue with original error
+            }
           }
-        }
-        handler.next(error);
-      },
-    ));
+          handler.next(error);
+        },
+      ),
+    );
   }
 
   bool _shouldRetry(DioException error) {
@@ -151,7 +159,7 @@ class DownloadService {
     }
   }
 
-  // Extract downloadId from various plain-text shapes: uuid, "uuid", ["uuid"], [uuid]
+  //Extract downloadId from various plain-text shapes: uuid, "uuid", ["uuid"], [uuid]
   String? _extractDownloadId(String raw) {
     final s = raw.trim();
     if (s.isEmpty) return null;
@@ -194,7 +202,7 @@ class DownloadService {
         final total = (value['total'] as num?)?.toInt() ?? 0;
 
         print(
-            '📊 Thread $key: $downloaded/$total bytes ($percent%) - ${speedBps}B/s');
+            ' Thread $key: $downloaded/$total bytes ($percent%) - ${speedBps}B/s');
 
         totalPercent += percent;
         totalSpeedBps += speedBps;
@@ -237,7 +245,7 @@ class DownloadService {
       final resp = await _dio.get('/progress/$downloadId');
       final data = resp.data as Map<String, dynamic>;
 
-      print('🔍 Raw progress response: $data');
+      print(' Raw progress response: $data');
 
       final Map<int, Map<String, dynamic>> result = {};
 
@@ -245,13 +253,13 @@ class DownloadService {
         final idx = int.tryParse(key);
         if (idx != null && value is Map<String, dynamic>) {
           result[idx] = Map<String, dynamic>.from(value);
-          print('📊 Parsed thread $idx: $value');
+          print(' Parsed thread $idx: $value');
         } else {
-          print('⚠️ Invalid thread data: key=$key, value=$value');
+          print(' Invalid thread data: key=$key, value=$value');
         }
       });
 
-      print('📋 Final thread count: ${result.length}');
+      print(' Final thread count: ${result.length}');
       return result;
     } on DioException catch (e) {
       throw Exception('Failed to get thread progress: ${_formatError(e)}');
@@ -275,10 +283,10 @@ class DownloadService {
           totalBytes += total;
           downloadedBytes += downloaded;
 
-          print('📊 Thread $key: total=$total, downloaded=$downloaded');
+          print(' Thread $key: total=$total, downloaded=$downloaded');
         });
 
-        print('🔍 Thread analysis:');
+        print(' Thread analysis:');
         print('   Total bytes from all threads: $totalBytes');
         print('   Downloaded bytes from all threads: $downloadedBytes');
         print('   Thread count: ${threads.length}');
@@ -411,7 +419,7 @@ class DownloadService {
       );
       return resp.statusCode == 200;
     } catch (e) {
-      print('❌ Cancel failed: $e');
+      print(' Cancel failed: $e');
       return false;
     }
   }
@@ -419,7 +427,7 @@ class DownloadService {
   /// Pause a download
   Future<bool> pauseDownload(String downloadId, {String? jwt}) async {
     try {
-      print('⏸️ Pausing download: $downloadId');
+      print('⏸Pausing download: $downloadId');
       final response = await _dio.post(
         '/download/$downloadId/pause',
         options: Options(headers: {
@@ -434,16 +442,16 @@ class DownloadService {
           response.statusCode! >= 200 &&
           response.statusCode! < 300;
     } on DioException catch (e) {
-      print('❌ DioException pause: ${e.type} - ${e.message}');
+      print(' DioException pause: ${e.type} - ${e.message}');
       if (e.response != null) {
         print(
-            '❌ Response status: ${e.response?.statusCode}, data: ${e.response?.data}');
+            'Response status: ${e.response?.statusCode}, data: ${e.response?.data}');
       } else {
-        print('❌ No response -> network/connectivity issue');
+        print('No response -> network/connectivity issue');
       }
       return false;
     } catch (e) {
-      print('❌ Unknown error pause: $e');
+      print(' Unknown error pause: $e');
       return false;
     }
   }
@@ -466,16 +474,16 @@ class DownloadService {
           response.statusCode! >= 200 &&
           response.statusCode! < 300;
     } on DioException catch (e) {
-      print('❌ DioException resume: ${e.type} - ${e.message}');
+      print(' DioException resume: ${e.type} - ${e.message}');
       if (e.response != null) {
         print(
-            '❌ Response status: ${e.response?.statusCode}, data: ${e.response?.data}');
+            ' Response status: ${e.response?.statusCode}, data: ${e.response?.data}');
       } else {
-        print('❌ No response -> network/connectivity issue');
+        print(' No response -> network/connectivity issue');
       }
       return false;
     } catch (e) {
-      print('❌ Unknown error resume: $e');
+      print(' Unknown error resume: $e');
       return false;
     }
   }
@@ -577,7 +585,7 @@ class DownloadService {
 
       if (response.statusCode == 200) {
         final List<dynamic> data = response.data;
-        print('📋 Backend returned ${data.length} items for userId=$userId');
+        print('Backend returned ${data.length} items for userId=$userId');
 
         // Convert to DownloadItem objects
         final List<DownloadItem> downloadItems = data
@@ -594,7 +602,45 @@ class DownloadService {
     }
   }
 
+  Future<List<DownloadItem>> getDownloadHistoryUsingSavedUser() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedId = prefs.getInt('user_id');
+      final uid = savedId ?? 1;
+      return await getDownloadHistory(userId: uid);
+    } on DioException catch (e) {
+      throw Exception('Failed to get download history: ${_formatError(e)}');
+    }
+  }
+
   void dispose() {
     _dio.close();
+  }
+
+  /// Delete a history item by uuid; optionally pass userId (dev mode)
+  Future<bool> deleteHistoryItem({required String uuid, int? userId}) async {
+    try {
+      final response = await _dio.delete(
+        '/history/$uuid',
+        queryParameters: {
+          if (userId != null) 'userId': userId,
+        },
+        options: Options(validateStatus: (s) => s != null && s < 500),
+      );
+
+      if (response.statusCode == 200) {
+        // Response may be {success: true, message: 'Deleted'}
+        if (response.data is Map<String, dynamic>) {
+          final map = response.data as Map<String, dynamic>;
+          final success = map['success'] == true;
+          return success;
+        }
+        return true;
+      }
+      return false;
+    } on DioException catch (e) {
+      print(' Failed to delete history: ${_formatError(e)}');
+      return false;
+    }
   }
 }

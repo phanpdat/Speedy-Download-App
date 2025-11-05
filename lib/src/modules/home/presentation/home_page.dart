@@ -31,34 +31,34 @@ class _HomePageState extends State<HomePage> {
   void _initializeWebView() {
     try {
       _controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onPageStarted: (String url) {
+        ..setJavaScriptMode(JavaScriptMode.unrestricted)
+        ..setNavigationDelegate(
+          NavigationDelegate(
+            onPageStarted: (String url) {
               if (mounted) {
                 setState(() {
                   _isLoading = true;
                 });
               }
-          },
-          onPageFinished: (String url) {
+            },
+            onPageFinished: (String url) {
               if (mounted) {
                 setState(() {
                   _isLoading = false;
                   _currentUrl = url;
                 });
               }
-          },
-          onWebResourceError: (WebResourceError error) {
+            },
+            onWebResourceError: (WebResourceError error) {
               print('WebView error: ${error.description}');
               if (mounted) {
                 setState(() {
                   _webViewError = true;
                   _isLoading = false;
                 });
-            }
-          },
-        ),
+              }
+            },
+          ),
         );
 
       // Load URL after a longer delay to ensure platform is ready

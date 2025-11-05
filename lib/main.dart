@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:isolate';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -19,10 +20,12 @@ import 'src/modules/File/presentation/application/file_cubit/file_cubit.dart';
 import 'src/modules/File/presentation/application/folder_cubit/folder_cubit.dart';
 import 'src/modules/app/app_widget.dart';
 import 'src/core/data/local/hive/hivebox/hive_boxes.dart';
+import 'src/modules/scheduled_downloads/data/services/scheduled_download_service.dart';
 
 Future<void> main() async {
   runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
+    Firebase.initializeApp();
 
     // Initialize WebView platform for Android only
     if (defaultTargetPlatform == TargetPlatform.android) {
@@ -37,7 +40,8 @@ Future<void> main() async {
     await AppEnvironment.setup();
     await Storage.setup();
     await GetItUtils.setup();
-    // await DropboxService.initDropbox(); // Speedy Download App initialization
+
+    ScheduledDownloadService.instance.start();
 
     final talker = getIt<Talker>();
     _setupErrorHooks(talker);

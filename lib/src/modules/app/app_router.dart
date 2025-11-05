@@ -11,6 +11,7 @@ import '../home/presentation/home_page.dart';
 import '../login/presentation/login_page.dart';
 import '../login/presentation/register_page.dart';
 import '../setting/presentation/setting_page.dart';
+import '../scheduled_downloads/presentation/scheduled_download_page.dart';
 import 'splash_page.dart';
 
 part 'app_router.gr.dart';
@@ -43,6 +44,10 @@ class AppRouter extends _$AppRouter {
             AutoRoute(
               page: SettingRoute.page,
               path: AppConstants.kSettingRoute,
+            ),
+            AutoRoute(
+              page: ScheduledDownloadRoute.page,
+              path: 'scheduleddownload',
             ),
           ],
         ),

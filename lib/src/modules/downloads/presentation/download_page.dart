@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter_slidable/flutter_slidable.dart';
+import '../../../common/dialogs/custom_alert_dialog.dart';
 import 'components/download_link_dialog.dart';
 import 'components/history_item_widget.dart';
 import 'components/down_task_item.dart';
@@ -21,7 +23,7 @@ class _DownloadPageState extends State<DownloadPage> {
   final DownloadRepository _downloadRepository = DownloadRepository();
   final List<DownloadTask> _tasks = [];
   final List<FileModel> _history = [];
-  int _threads = 4;
+  int _threads = 16;
 
   @override
   void initState() {
@@ -49,7 +51,7 @@ class _DownloadPageState extends State<DownloadPage> {
         });
       }
     } catch (e) {
-      print('❌ Error loading download history: $e');
+      //print('❌ Error loading download history: $e');
       if (mounted) {
         setState(() {
           _history.clear();
@@ -72,16 +74,24 @@ class _DownloadPageState extends State<DownloadPage> {
       });
     }
 
-    await _startDownload(url: result.url, threads: result.threads);
+    await _startDownload(
+      url: result.url,
+      threads: result.threads,
+      fileName: result.fileName,
+    );
   }
 
-  Future<void> _startDownload(
-      {required String url, required int threads}) async {
+  Future<void> _startDownload({
+    required String url,
+    required int threads,
+    String? fileName,
+  }) async {
     try {
       // Start download via repository
       final task = await _downloadRepository.startDownload(
         url: url,
         threads: threads,
+        suggestedFilename: fileName,
       );
 
       if (mounted) {
@@ -113,21 +123,19 @@ class _DownloadPageState extends State<DownloadPage> {
             }
           });
 
-          // If backend completes, download file and finalize
+          //If backend completes, just update status and reload history
           if (updatedTask.progress >= 100.0) {
             task.subscription?.cancel();
-            _downloadRepository.downloadAndFinalize(task).then((_) {
-              if (mounted) {
-                _loadDownloadHistory();
-                context.showSuccessSnackBar(
-                    message: 'Hoàn thành: ${task.fileName}');
-              }
-            }).catchError((e) {
-              if (mounted) {
-                context.showErrorSnackBar(
-                    message: 'Lỗi hoàn thành download: $e');
-              }
-            });
+            task.updateStatus(DownloadStatus.completed);
+            task.progress = 100.0;
+            task.targetProgress = 100.0;
+
+            if (mounted) {
+              setState(() {});
+              _loadDownloadHistory();
+              context.showSuccessSnackBar(
+                  message: 'Hoàn thành: ${task.fileName}');
+            }
             return;
           }
 
@@ -147,11 +155,10 @@ class _DownloadPageState extends State<DownloadPage> {
         },
         onDone: () {
           if (!mounted) return;
-          _downloadRepository.downloadAndFinalize(task).then((_) {
-            if (mounted) {
-              _loadDownloadHistory();
-            }
-          });
+          // Stream ended, just reload history
+          if (mounted) {
+            _loadDownloadHistory();
+          }
         },
       );
     } catch (e) {
@@ -329,8 +336,8 @@ class _DownloadPageState extends State<DownloadPage> {
                                         color: Colors.white,
                                         shadows: [
                                           Shadow(
-                                            color:
-                                                Colors.black.withOpacity(0.1),
+                                            color: Colors.black
+                                                .withValues(alpha: 0.1),
                                             blurRadius: 4,
                                             offset: const Offset(0, 2),
                                           ),
@@ -342,7 +349,8 @@ class _DownloadPageState extends State<DownloadPage> {
                                       'Quản lý tải xuống của bạn',
                                       style: TextStyle(
                                         fontSize: 14,
-                                        color: Colors.white.withOpacity(0.8),
+                                        color:
+                                            Colors.white.withValues(alpha: 0.8),
                                         fontWeight: FontWeight.w300,
                                       ),
                                     ),
@@ -353,13 +361,15 @@ class _DownloadPageState extends State<DownloadPage> {
                                     _buildActionButton(
                                       icon: Icons.refresh_rounded,
                                       onTap: _loadDownloadHistory,
-                                      color: Colors.white.withOpacity(0.2),
+                                      color:
+                                          Colors.white.withValues(alpha: 0.2),
                                     ),
                                     const SizedBox(width: 12),
                                     _buildActionButton(
                                       icon: Icons.add_rounded,
                                       onTap: _showAddDownloadDialog,
-                                      color: Colors.white.withOpacity(0.2),
+                                      color:
+                                          Colors.white.withValues(alpha: 0.2),
                                     ),
                                   ],
                                 ),
@@ -457,9 +467,76 @@ class _DownloadPageState extends State<DownloadPage> {
                         itemCount: _history.length,
                         itemBuilder: (context, index) {
                           final file = _history[index];
-                          return HistoryItemWidget(
-                            file: file,
-                            onTap: () => _openFile(file),
+                          return Slidable(
+                            key: Key(file.id),
+                            endActionPane: ActionPane(
+                              motion:
+                                  const DrawerMotion(), // hiệu ứng “kéo ngăn kéo”
+                              children: [
+                                SlidableAction(
+                                  onPressed: (actionContext) {
+                                    showDialog(
+                                      context: this.context,
+                                      useRootNavigator: true,
+                                      builder: (dialogContext) =>
+                                          CustomAlertDialog(
+                                        titleWidget: Center(
+                                          child: const Text(
+                                            'Delete file',
+                                            style: TextStyle(
+                                                fontWeight: FontWeight.w600,
+                                                fontSize: 18),
+                                          ),
+                                        ),
+                                        contentWidget: const Text(
+                                          'Are you sure you want to delete this file?',
+                                          style: TextStyle(fontSize: 16),
+                                        ),
+                                        hasCloseButton: true,
+                                        hasOKButton: true,
+                                        onOKButtonPressed: () async {
+                                          if (!mounted) return;
+                                          Navigator.of(dialogContext,
+                                                  rootNavigator: true)
+                                              .pop();
+                                          // Call backend to delete by uuid (downloadId)
+                                          final uuid = file.downloadId ?? '';
+                                          bool removed = false;
+                                          if (uuid.isNotEmpty) {
+                                            final ok = await _downloadRepository
+                                                .deleteHistoryByUuid(uuid);
+                                            removed = ok;
+                                          }
+
+                                          setState(() {
+                                            _history.removeWhere(
+                                                (f) => f.id == file.id);
+                                          });
+
+                                          if (removed) {
+                                            this.context.showSuccessSnackBar(
+                                                message:
+                                                    'Đã xóa: ${file.name}');
+                                          } else {
+                                            this.context.showInfoSnackBar(
+                                                message:
+                                                    'Đã xóa cục bộ: ${file.name}');
+                                          }
+                                        },
+                                      ),
+                                    );
+                                  },
+                                  backgroundColor: Colors.red,
+                                  foregroundColor: Colors.white,
+                                  icon: Icons.delete,
+                                  label: 'Xóa',
+                                ),
+                              ],
+                            ),
+                            child: HistoryItemWidget(
+                              file: file,
+                              onTap: () => _openFile(file),
+                            ),
                           );
                         },
                       ),
@@ -494,7 +571,7 @@ class _DownloadPageState extends State<DownloadPage> {
           color: color,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: Colors.white.withOpacity(0.3),
+            color: Colors.white.withValues(alpha: 0.3),
             width: 1,
           ),
         ),
@@ -533,7 +610,7 @@ class _DownloadPageState extends State<DownloadPage> {
                 borderRadius: BorderRadius.circular(60),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFF667eea).withOpacity(0.3),
+                    color: const Color(0xFF667eea).withValues(alpha: 0.3),
                     blurRadius: 20,
                     offset: const Offset(0, 10),
                   ),
@@ -577,7 +654,7 @@ class _DownloadPageState extends State<DownloadPage> {
                 borderRadius: BorderRadius.circular(25),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFF667eea).withOpacity(0.3),
+                    color: const Color(0xFF667eea).withValues(alpha: 0.3),
                     blurRadius: 15,
                     offset: const Offset(0, 5),
                   ),

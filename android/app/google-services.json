@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "1076981478417",
+    "project_id": "speed-download-48410",
+    "storage_bucket": "speed-download-48410.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1076981478417:android:df22d9b554ebcde15eedb0",
+        "android_client_info": {
+          "package_name": "com.speedy.downloadapp"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1076981478417-mcuqtraqvbcii2bbrrpt73ifadmkoi6d.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.speedy.downloadapp",
+            "certificate_hash": "d53cfaf76a476e42af07b5fce47c21d4d19b59cd"
+          }
+        },
+        {
+          "client_id": "1076981478417-m7n04lsqm5r9jlhtbctsquu6cnd0b2re.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBP5NsZ7QPKDyqVRRS4U7UDdwwwGTPztmA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1076981478417-m7n04lsqm5r9jlhtbctsquu6cnd0b2re.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
