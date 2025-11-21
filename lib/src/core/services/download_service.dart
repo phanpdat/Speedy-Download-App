@@ -115,7 +115,7 @@ class DownloadService {
           'userId': userId,
           'url': url,
           if (filename != null) 'filename': filename,
-          'threads': threads,
+          if(threads !=0) 'threads': threads,
           if (saveDir != null) 'saveDir': saveDir,
         },
         options: Options(
@@ -346,39 +346,39 @@ class DownloadService {
     }
   }
 
-  /// Download file and auto-convert to base64 using new API
-  Future<String> downloadFileAsBase64(String downloadId) async {
-    try {
-      final bytes = await downloadFileBytes(downloadId);
-      return base64Encode(bytes);
-    } on DioException catch (e) {
-      throw Exception('Failed to download file as base64: ${_formatError(e)}');
-    }
-  }
+  // /// Download file and auto-convert to base64 using new API
+  // Future<String> downloadFileAsBase64(String downloadId) async {
+  //   try {
+  //     final bytes = await downloadFileBytes(downloadId);
+  //     return base64Encode(bytes);
+  //   } on DioException catch (e) {
+  //     throw Exception('Failed to download file as base64: ${_formatError(e)}');
+  //   }
+  // }
 
-  /// Download file bytes and return both base64 and byte length using new API
-  Future<Map<String, dynamic>> downloadFileAsBase64WithSize(
-      String downloadId) async {
-    try {
-      final bytes = await downloadFileBytes(downloadId);
-      return {
-        'base64': base64Encode(bytes),
-        'size': bytes.length,
-      };
-    } on DioException catch (e) {
-      throw Exception('Failed to download file: ${_formatError(e)}');
-    }
-  }
+  // /// Download file bytes and return both base64 and byte length using new API
+  // Future<Map<String, dynamic>> downloadFileAsBase64WithSize(
+  //     String downloadId) async {
+  //   try {
+  //     final bytes = await downloadFileBytes(downloadId);
+  //     return {
+  //       'base64': base64Encode(bytes),
+  //       'size': bytes.length,
+  //     };
+  //   } on DioException catch (e) {
+  //     throw Exception('Failed to download file: ${_formatError(e)}');
+  //   }
+  //}
 
   /// Download file to local path using new API
-  Future<String> downloadFileToLocal(String downloadId, String savePath) async {
-    try {
-      await _dio.download('/download/$downloadId/file', savePath);
-      return savePath;
-    } on DioException catch (e) {
-      throw Exception('Failed to download file to local: ${_formatError(e)}');
-    }
-  }
+  // Future<String> downloadFileToLocal(String downloadId, String savePath) async {
+  //   try {
+  //     await _dio.download('/download/$downloadId/file', savePath);
+  //     return savePath;
+  //   } on DioException catch (e) {
+  //     throw Exception('Failed to download file to local: ${_formatError(e)}');
+  //   }
+  // }
 
   /// Download file with progress callback using new API
   Future<String> downloadFileToLocalWithProgress(

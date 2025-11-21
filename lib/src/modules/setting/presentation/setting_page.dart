@@ -193,191 +193,315 @@ class _SettingPageState extends State<SettingPage> {
           ];
         },
         body: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // User Profile Section
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      const Color(0xFF5A67D8).withOpacity(0.5),
+                      const Color(0xFF6B46C1).withOpacity(0.7),
+                      const Color(0xFF553C9A).withOpacity(0.9),
+                    ],
+                    stops: const [0.0, 0.5, 1.0],
+                  ),
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.05),
-                      blurRadius: 10,
+                      color: const Color(0xFF5A67D8).withOpacity(0.3),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.08),
+                      blurRadius: 6,
                       offset: const Offset(0, 2),
                     ),
                   ],
                 ),
-                child: Column(
+                child: Stack(
                   children: [
-                    // Profile Picture
-                    CircleAvatar(
-                      radius: 40,
-                      backgroundColor: Colors.deepPurple[100],
-                      backgroundImage: _userPhotoUrl != null
-                          ? NetworkImage(_userPhotoUrl!)
-                          : null,
-                      child: _userPhotoUrl == null
-                          ? const Icon(
-                              Icons.person,
-                              size: 40,
-                              color: Colors.deepPurple,
-                            )
-                          : null,
-                    ),
-                    const SizedBox(height: 16),
-
-                    // User Name
-                    Text(
-                      _userName,
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.black87,
+                    // Decorative snowflakes/stars
+                    Positioned(
+                      top: 20,
+                      left: 20,
+                      child: Icon(
+                        Icons.ac_unit_rounded,
+                        color: Colors.white.withOpacity(0.15),
+                        size: 24,
                       ),
                     ),
-                    const SizedBox(height: 4),
-
-                    // User Email
-                    Text(
-                      _userEmail,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: Colors.grey[600],
+                    Positioned(
+                      top: 50,
+                      right: 30,
+                      child: Icon(
+                        Icons.star_rounded,
+                        color: Colors.white.withOpacity(0.12),
+                        size: 20,
                       ),
                     ),
-                    if (_userId != null) const SizedBox(height: 4),
-                    if (_userId != null)
-                      Text(
-                        'User ID: ${_userId}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey[600],
-                        ),
+                    Positioned(
+                      bottom: 80,
+                      left: 30,
+                      child: Icon(
+                        Icons.ac_unit_rounded,
+                        color: Colors.white.withOpacity(0.1),
+                        size: 18,
                       ),
-                    const SizedBox(height: 16),
-
-                    // Edit Profile Button
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton.icon(
-                        onPressed: _editProfile,
-                        icon: const Icon(Icons.edit, size: 18),
-                        label: const Text('Edit Profile'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.deepPurple[50],
-                          foregroundColor: Colors.deepPurple[700],
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            side: BorderSide(color: Colors.deepPurple[200]!),
+                    ),
+                    Positioned(
+                      bottom: 120,
+                      right: 25,
+                      child: Icon(
+                        Icons.star_rounded,
+                        color: Colors.white.withOpacity(0.15),
+                        size: 22,
+                      ),
+                    ),
+                    Positioned(
+                      top: 100,
+                      left: 50,
+                      child: Icon(
+                        Icons.ac_unit_rounded,
+                        color: Colors.white.withOpacity(0.08),
+                        size: 16,
+                      ),
+                    ),
+                    Positioned(
+                      bottom: 50,
+                      right: 50,
+                      child: Icon(
+                        Icons.star_rounded,
+                        color: Colors.white.withOpacity(0.12),
+                        size: 19,
+                      ),
+                    ),
+                    // Content
+                    Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        children: [
+                          // Profile Picture
+                          Container(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Colors.white,
+                                width: 3,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withOpacity(0.2),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
+                            ),
+                            child: CircleAvatar(
+                              radius: 40,
+                              backgroundColor: Colors.white,
+                              backgroundImage: _userPhotoUrl != null
+                                  ? NetworkImage(_userPhotoUrl!)
+                                  : null,
+                              child: _userPhotoUrl == null
+                                  ? const Icon(
+                                      Icons.person,
+                                      size: 40,
+                                      color: Color(0xFF667eea),
+                                    )
+                                  : null,
+                            ),
                           ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
+                          const SizedBox(height: 16),
 
-                    // Sign Out Button
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton.icon(
-                        onPressed: _signOut,
-                        icon: const Icon(Icons.logout, size: 18),
-                        label: const Text('Sign Out'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.red[50],
-                          foregroundColor: Colors.red[700],
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                            side: BorderSide(color: Colors.red[200]!),
+                          // User Name
+                          Text(
+                            _userName,
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white,
+                            ),
                           ),
-                        ),
+                          const SizedBox(height: 4),
+
+                          // User Email
+                          Text(
+                            _userEmail,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: Colors.white.withOpacity(0.9),
+                            ),
+                          ),
+                          if (_userId != null) const SizedBox(height: 4),
+                          if (_userId != null)
+                            Text(
+                              'User ID: ${_userId}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.white.withOpacity(0.8),
+                              ),
+                            ),
+                          const SizedBox(height: 16),
+
+                          // Edit Profile Button
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton.icon(
+                              onPressed: _editProfile,
+                              icon: const Icon(Icons.edit, size: 18),
+                              label: const Text('Edit Profile'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.white.withOpacity(0.2),
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                  side: BorderSide(
+                                    color: Colors.white.withOpacity(0.3),
+                                    width: 1.5,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+
+                          // Sign Out Button
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton.icon(
+                              onPressed: _signOut,
+                              icon: const Icon(Icons.logout, size: 18),
+                              label: const Text('Sign Out'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.white.withOpacity(0.15),
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                  side: BorderSide(
+                                    color: Colors.white.withOpacity(0.3),
+                                    width: 1.5,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
 
-              // Download Settings
-              _buildSectionTitle('Download Settings'),
-              const SizedBox(height: 12),
-              _buildSettingsCard([
-                _buildSettingItem(
-                  icon: Icons.speed,
-                  title: 'Default Threads',
-                  subtitle: 'Number of parallel download threads',
-                  trailing: const Text('4'),
-                  onTap: () => _showThreadsDialog(),
-                ),
-                const Divider(height: 1),
-                _buildSettingItem(
-                  icon: Icons.notifications,
-                  title: 'Download Notifications',
-                  subtitle: 'Get notified when downloads complete',
-                  trailing: Switch(
-                    value: true,
-                    onChanged: (value) {},
-                    activeColor: Colors.deepPurple,
+              // Download Settings - Default Threads
+              _buildMenuItem(
+                icon: Icons.speed,
+                title: 'Default Threads',
+                trailing: const Text(
+                  '4',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF0F0F0F),
                   ),
                 ),
-              ]),
-
-              // App Settings
-
-              _buildSettingsCard([
-                _buildSettingItem(
-                  icon: Icons.language,
-                  title: 'Language',
-                  subtitle: 'App language',
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('English'),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.chevron_right),
-                    ],
-                  ),
-                  onTap: () => _showLanguageDialog(),
-                ),
-              ]),
-              const SizedBox(height: 24),
-
-              // About Section
-              _buildSectionTitle('About'),
+                onTap: () => _showThreadsDialog(),
+              ),
               const SizedBox(height: 12),
-              _buildSettingsCard([
-                _buildSettingItem(
-                  icon: Icons.info,
-                  title: 'App Version',
-                  subtitle: 'Current version information',
-                  trailing: const Text('1.0.0'),
+
+              // Download Notifications
+              _buildMenuItem(
+                icon: Icons.notifications,
+                title: 'Download Notifications',
+                trailing: Switch(
+                  value: true,
+                  onChanged: (value) {},
+                  activeColor: const Color(0xFF1976D2),
                 ),
-                const Divider(height: 1),
-                _buildSettingItem(
-                  icon: Icons.privacy_tip,
-                  title: 'Privacy Policy',
-                  subtitle: 'How we handle your data',
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _showPrivacyDialog(),
+                onTap: null,
+              ),
+              const SizedBox(height: 12),
+
+              // Language
+              _buildMenuItem(
+                icon: Icons.language,
+                title: 'Language',
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'English',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF0F0F0F),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.chevron_right,
+                      color: Colors.grey[500],
+                      size: 24,
+                    ),
+                  ],
                 ),
-                const Divider(height: 1),
-                _buildSettingItem(
-                  icon: Icons.help,
-                  title: 'Help & Support',
-                  subtitle: 'Get help and contact support',
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _showHelpDialog(),
+                onTap: () => _showLanguageDialog(),
+              ),
+              const SizedBox(height: 12),
+
+              // App Version
+              _buildMenuItem(
+                icon: Icons.info,
+                title: 'App Version',
+                trailing: const Text(
+                  '1.0.0',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF0F0F0F),
+                  ),
                 ),
-              ]),
-              const SizedBox(height: 80),
+                onTap: null,
+              ),
+              const SizedBox(height: 12),
+
+              // Privacy Policy
+              _buildMenuItem(
+                icon: Icons.privacy_tip,
+                title: 'Privacy Policy',
+                trailing: Icon(
+                  Icons.chevron_right,
+                  color: Colors.grey[400],
+                  size: 24,
+                ),
+                onTap: () => _showPrivacyDialog(),
+              ),
+              const SizedBox(height: 12),
+
+              // Help & Support
+              _buildMenuItem(
+                icon: Icons.help,
+                title: 'Help & Support',
+                trailing: Icon(
+                  Icons.chevron_right,
+                  color: Colors.grey[400],
+                  size: 24,
+                ),
+                onTap: () => _showHelpDialog(),
+              ),
+              const SizedBox(height: 40),
             ],
           ),
         ),
@@ -385,71 +509,65 @@ class _SettingPageState extends State<SettingPage> {
     );
   }
 
-  Widget _buildSectionTitle(String title) {
-    return Text(
-      title,
-      style: const TextStyle(
-        fontSize: 18,
-        fontWeight: FontWeight.w600,
-        color: Colors.black87,
-      ),
-    );
-  }
-
-  Widget _buildSettingsCard(List<Widget> children) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(children: children),
-    );
-  }
-
-  Widget _buildSettingItem({
+  Widget _buildMenuItem({
     required IconData icon,
     required String title,
-    required String subtitle,
     required Widget trailing,
     VoidCallback? onTap,
   }) {
-    return ListTile(
-      leading: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: Colors.deepPurple[50],
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Icon(
-          icon,
-          color: Colors.deepPurple,
-          size: 20,
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.08),
+                blurRadius: 6,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              // Icon
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1976D2).withOpacity(0.18),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  icon,
+                  color: const Color(0xFF1976D2),
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 16),
+              // Title
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF0F0F0F),
+                  ),
+                ),
+              ),
+              // Trailing (chevron, text, or switch)
+              trailing,
+            ],
+          ),
         ),
       ),
-      title: Text(
-        title,
-        style: const TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w500,
-          color: Colors.black87,
-        ),
-      ),
-      subtitle: Text(
-        subtitle,
-        style: TextStyle(
-          fontSize: 13,
-          color: Colors.grey[600],
-        ),
-      ),
-      trailing: trailing,
-      onTap: onTap,
     );
   }
 

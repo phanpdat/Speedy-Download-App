@@ -123,19 +123,20 @@ class _DownloadPageState extends State<DownloadPage> {
             }
           });
 
-          //If backend completes, just update status and reload history
+          // If backend completes, download file and finalize
           if (updatedTask.progress >= 100.0) {
             task.subscription?.cancel();
-            task.updateStatus(DownloadStatus.completed);
-            task.progress = 100.0;
-            task.targetProgress = 100.0;
-
-            if (mounted) {
-              setState(() {});
-              _loadDownloadHistory();
-              context.showSuccessSnackBar(
-                  message: 'Hoàn thành: ${task.fileName}');
-            }
+            _downloadRepository.downloadAndFinalize(task).then((_) {
+              if (mounted) {
+                _loadDownloadHistory();
+                context.showSuccessSnackBar(
+                    message: 'Hoàn thành: ${task.fileName}');
+              }
+            }).catchError((error) {
+              if (mounted) {
+                context.showErrorSnackBar(message: 'Lỗi tải file: $error');
+              }
+            });
             return;
           }
 
@@ -155,10 +156,18 @@ class _DownloadPageState extends State<DownloadPage> {
         },
         onDone: () {
           if (!mounted) return;
-          // Stream ended, just reload history
-          if (mounted) {
-            _loadDownloadHistory();
-          }
+          // Stream ended, download file and finalize
+          _downloadRepository.downloadAndFinalize(task).then((_) {
+            if (mounted) {
+              _loadDownloadHistory();
+              context.showSuccessSnackBar(
+                  message: 'Hoàn thành: ${task.fileName}');
+            }
+          }).catchError((error) {
+            if (mounted) {
+              context.showErrorSnackBar(message: 'Lỗi tải file: $error');
+            }
+          });
         },
       );
     } catch (e) {
@@ -270,16 +279,34 @@ class _DownloadPageState extends State<DownloadPage> {
   }
 
   Future<void> _cancelDownload(DownloadTask task) async {
-    try {
-      await _downloadRepository.cancelDownload(task);
+    final taskId = task.id;
 
+    try {
       task.subscription?.cancel();
+      task.animTimer?.cancel();
+
       if (mounted) {
-        setState(() {});
+        setState(() {
+          _tasks.removeWhere((t) => t.id == taskId);
+        });
       }
-      context.showInfoSnackBar(message: 'Đã hủy tải xuống');
+
+      _downloadRepository.cancelDownload(task).catchError((e) {
+        if (mounted) {
+          context.showErrorSnackBar(message: 'Lỗi hủy download: $e');
+        }
+      });
+
+      if (mounted) {
+        context.showInfoSnackBar(message: 'Đã hủy tải xuống');
+      }
     } catch (e) {
-      context.showErrorSnackBar(message: 'Lỗi hủy download: $e');
+      if (mounted) {
+        setState(() {
+          _tasks.removeWhere((t) => t.id == taskId);
+        });
+        context.showErrorSnackBar(message: 'Lỗi hủy download: $e');
+      }
     }
   }
 
@@ -591,113 +618,364 @@ class _DownloadPageState extends State<DownloadPage> {
     required String buttonText,
     required VoidCallback onButtonTap,
   }) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32.0),
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            const Color(0xFFF8F9FA),
+            const Color(0xFFE8EAF6).withOpacity(0.5),
+            const Color(0xFFF3E5F5).withOpacity(0.3),
+          ],
+          stops: const [0.0, 0.5, 1.0],
+        ),
+      ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.only(top: 20, left: 30, right: 30),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
+            // Decorative circles background
+            Stack(
+              alignment: Alignment.center,
+              children: [
+                // Outer circle
+                Container(
+                  width: 160,
+                  height: 160,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        const Color(0xFF667eea).withOpacity(0.1),
+                        const Color(0xFF764ba2).withOpacity(0.1),
+                      ],
+                    ),
+                  ),
+                ),
+                // Middle circle
+                Container(
+                  width: 120,
+                  height: 120,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        const Color(0xFF667eea).withOpacity(0.15),
+                        const Color(0xFF764ba2).withOpacity(0.15),
+                      ],
+                    ),
+                  ),
+                ),
+                // Inner icon container
+                Container(
+                  width: 80,
+                  height: 80,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color(0xFF667eea),
+                        Color(0xFF764ba2),
+                      ],
+                    ),
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF667eea).withOpacity(0.4),
+                        blurRadius: 24,
+                        offset: const Offset(0, 12),
+                      ),
+                    ],
+                  ),
+                  child: Icon(
+                    icon,
+                    size: 48,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 15),
+            // Subtitle
             Container(
-              width: 120,
-              height: 120,
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Text(
+                subtitle,
+                style: TextStyle(
+                  fontSize: 15,
+                  color: Colors.grey[600],
+                  height: 1.6,
+                  fontWeight: FontWeight.w500,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ),
+
+            const SizedBox(height: 15),
+
+            // Action Button
+            Container(
               decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
                 gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
                   colors: [
                     Color(0xFF667eea),
                     Color(0xFF764ba2),
                   ],
                 ),
-                borderRadius: BorderRadius.circular(60),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFF667eea).withValues(alpha: 0.3),
+                    color: const Color(0xFF667eea).withOpacity(0.4),
                     blurRadius: 20,
                     offset: const Offset(0, 10),
                   ),
                 ],
               ),
-              child: Icon(
-                icon,
-                size: 60,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(height: 32),
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF2C3E50),
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              subtitle,
-              style: TextStyle(
-                fontSize: 16,
-                color: Colors.grey[600],
-                height: 1.5,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 32),
-            Container(
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [
-                    Color(0xFF667eea),
-                    Color(0xFF764ba2),
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(25),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF667eea).withValues(alpha: 0.3),
-                    blurRadius: 15,
-                    offset: const Offset(0, 5),
-                  ),
-                ],
-              ),
-              child: ElevatedButton(
-                onPressed: onButtonTap,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.transparent,
-                  shadowColor: Colors.transparent,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 32,
-                    vertical: 16,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(25),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.add_rounded,
-                      color: Colors.white,
-                      size: 20,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: onButtonTap,
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 56,
+                      vertical: 18,
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      buttonText,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white,
-                      ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.2),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(
+                            Icons.add_rounded,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          buttonText,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                            letterSpacing: 0.3,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
+            ),
+
+            const SizedBox(height: 15),
+
+            // Decorative dots
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(
+                3,
+                (index) => Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      colors: [
+                        Color(0xFF667eea).withOpacity(0.3 - (index * 0.1)),
+                        Color(0xFF764ba2).withOpacity(0.3 - (index * 0.1)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 14),
+
+            // Optional: Feature highlights
+            _buildFeatureRow(
+              Icons.flash_on_rounded,
+              'Nhanh chóng',
+              'Tải xuống với tốc độ cao',
+              0, // Index cho màu vàng/cam
+            ),
+            const SizedBox(height: 14),
+            _buildFeatureRow(
+              Icons.cloud_download_rounded,
+              'Đa luồng',
+              'Hỗ trợ tải đa luồng',
+              1, // Index cho màu xanh dương
+            ),
+            const SizedBox(height: 14),
+            _buildFeatureRow(
+              Icons.folder_rounded,
+              'Quản lý dễ dàng',
+              'Tổ chức file hiệu quả',
+              2, // Index cho màu xanh lá
             ),
           ],
         ),
       ),
     );
+  }
+
+  Widget _buildFeatureRow(
+      IconData icon, String title, String description, int colorIndex) {
+    final colorScheme = _getColorScheme(colorIndex);
+
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            colorScheme['backgroundStart']!,
+            colorScheme['backgroundEnd']!,
+          ],
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: colorScheme['border']!,
+          width: 1.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: colorScheme['shadow']!,
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: (colorScheme['iconGradient'] as List<Color>),
+              ),
+              borderRadius: BorderRadius.circular(14),
+              boxShadow: [
+                BoxShadow(
+                  color: colorScheme['iconShadow']!,
+                  blurRadius: 8,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Icon(
+              icon,
+              color: Colors.white,
+              size: 26,
+            ),
+          ),
+          const SizedBox(width: 20),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF1A1A2E),
+                    letterSpacing: -0.2,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  description,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Colors.grey[700],
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Map<String, dynamic> _getColorScheme(int index) {
+    switch (index) {
+      case 0: // Vàng/Cam - Nhanh chóng
+        return {
+          'backgroundStart': const Color(0xFFFFF9E6),
+          'backgroundEnd': const Color(0xFFFFF4D6),
+          'border': const Color(0xFFFFB74D).withOpacity(0.3),
+          'shadow': const Color(0xFFFFB74D).withOpacity(0.2),
+          'iconGradient': [
+            const Color(0xFFFFB74D),
+            const Color(0xFFFF9800),
+          ],
+          'iconShadow': const Color(0xFFFFB74D).withOpacity(0.5),
+        };
+      case 1: // Xanh dương - Đa luồng
+        return {
+          'backgroundStart': const Color(0xFFE3F2FD),
+          'backgroundEnd': const Color(0xFFBBDEFB),
+          'border': const Color(0xFF42A5F5).withOpacity(0.3),
+          'shadow': const Color(0xFF42A5F5).withOpacity(0.2),
+          'iconGradient': [
+            const Color(0xFF42A5F5),
+            const Color(0xFF1E88E5),
+          ],
+          'iconShadow': const Color(0xFF42A5F5).withOpacity(0.5),
+        };
+      case 2: // Xanh lá - Quản lý
+        return {
+          'backgroundStart': const Color(0xFFE8F5E9),
+          'backgroundEnd': const Color(0xFFC8E6C9),
+          'border': const Color(0xFF66BB6A).withOpacity(0.3),
+          'shadow': const Color(0xFF66BB6A).withOpacity(0.2),
+          'iconGradient': [
+            const Color(0xFF66BB6A),
+            const Color(0xFF43A047),
+          ],
+          'iconShadow': const Color(0xFF66BB6A).withOpacity(0.5),
+        };
+      default:
+        return {
+          'backgroundStart': Colors.white,
+          'backgroundEnd': const Color(0xFF667eea).withOpacity(0.05),
+          'border': const Color(0xFF667eea).withOpacity(0.1),
+          'shadow': const Color(0xFF667eea).withOpacity(0.15),
+          'iconGradient': [
+            const Color(0xFF667eea),
+            const Color(0xFF764ba2),
+          ],
+          'iconShadow': const Color(0xFF667eea).withOpacity(0.4),
+        };
+    }
   }
 }
 

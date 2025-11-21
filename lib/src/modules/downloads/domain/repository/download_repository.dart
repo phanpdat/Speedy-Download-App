@@ -194,14 +194,20 @@ class DownloadRepository {
       final localPath = '${downloadsDir.path}/$filename';
 
       // Download file from backend to local path
+      int lastLoggedPercent = -1;
       await _downloadService.downloadFileToLocalWithProgress(
         task.downloadId!,
         localPath,
         onProgress: (received, total) {
           if (total != -1) {
             final progress = (received / total * 100);
-            print(
-                '📥 Downloading file: ${progress.toStringAsFixed(1)}% (${received}/${total} bytes)');
+            final currentPercent = progress.toInt();
+            // Only log every 5% to reduce overhead
+            if (currentPercent >= lastLoggedPercent + 5) {
+              lastLoggedPercent = currentPercent;
+              print(
+                  '📥 Downloading file: ${progress.toStringAsFixed(1)}% (${(received / 1024 / 1024).toStringAsFixed(2)} MB / ${(total / 1024 / 1024).toStringAsFixed(2)} MB)');
+            }
           }
         },
       );

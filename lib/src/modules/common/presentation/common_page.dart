@@ -42,6 +42,9 @@ class _CommonPageState extends State<CommonPage>
   void initState() {
     super.initState();
     _tabController = TabController(length: iconList.length, vsync: this);
+    _tabController.addListener(() {
+      setState(() {});
+    });
   }
 
   @override
@@ -64,7 +67,7 @@ class _CommonPageState extends State<CommonPage>
       duration: const Duration(milliseconds: 600),
       curve: Curves.easeOutCubic,
       showIcon: true,
-      width: MediaQuery.of(context).size.width * 0.85,
+      width: MediaQuery.of(context).size.width * 0.95,
       barColor: Colors.white,
       start: 2,
       end: 0,
@@ -103,10 +106,10 @@ class _CommonPageState extends State<CommonPage>
                   (index) => Tab(
                     icon: Icon(
                       iconList[index],
-                      size: 22,
+                      size: 20,
                     ),
                     text: labelList[index],
-                    iconMargin: const EdgeInsets.only(bottom: 10),
+                    iconMargin: const EdgeInsets.only(bottom: 5),
                   ),
                 ),
                 indicatorColor: const Color(0xFF667eea),
@@ -120,7 +123,7 @@ class _CommonPageState extends State<CommonPage>
                   letterSpacing: 0.5,
                 ),
                 unselectedLabelStyle: const TextStyle(
-                  fontSize: 12,
+                  fontSize: 11,
                   fontWeight: FontWeight.w600,
                 ),
                 dividerColor: Colors.transparent,

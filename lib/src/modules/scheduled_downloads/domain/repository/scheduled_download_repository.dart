@@ -11,6 +11,10 @@ class ScheduledDownloadRepository {
 
   final DownloadRepository _downloadRepository = DownloadRepository();
 
+  // Map to track active download tasks by scheduled task ID
+  final Map<String, String> _activeDownloads =
+      {}; // scheduledTaskId -> downloadId
+
   // Get all scheduled downloads
   List<ScheduledDownloadTask> getAllScheduledDownloads() {
     try {
@@ -87,37 +91,62 @@ class ScheduledDownloadRepository {
   // Start a scheduled download (convert to regular download)
   Future<bool> startScheduledDownload(ScheduledDownloadTask task) async {
     try {
-      // Update status to running
-      final updatedTask = task.copyWith(
-        status: ScheduledStatus.running,
-        downloadId: DateTime.now().millisecondsSinceEpoch.toString(),
-      );
-
-      await updateScheduledDownload(updatedTask);
+      print('📥 startScheduledDownload called for: ${task.fileName}');
 
       // Start actual download using DownloadRepository
-      // Don't pass suggestedFilename to let repository auto-detect from URL
+      // Pass fileName from scheduled task
       final downloadTask = await _downloadRepository.startDownload(
         url: task.url,
         threads: task.threads,
+        suggestedFilename: task.fileName,
       );
 
+      print(
+          '🎲 DownloadTask created: downloadId=${downloadTask.downloadId}, status=${downloadTask.status}');
+
       if (downloadTask.downloadId != null) {
+        // Update scheduled task with downloadId and running status
+        final updatedTask = task.copyWith(
+          status: ScheduledStatus.running,
+          downloadId: downloadTask.downloadId,
+          progress: 0.0,
+          speed: '',
+          eta: '',
+        );
+        await updateScheduledDownload(updatedTask);
+
+        // Track active download
+        _activeDownloads[task.id] = downloadTask.downloadId!;
+
         // Start watching progress like in download_page.dart
+        print(
+            '🚀 Starting progress watch for scheduled task: ${task.id} - downloadId: ${downloadTask.downloadId}');
         downloadTask.subscription =
             _downloadRepository.watchDownloadProgress(downloadTask).listen(
           (updatedDownloadTask) {
-            // Update progress in the download task
-            // The progress will be handled by the download task itself
+            print(
+                '📡 Received progress update: ${updatedDownloadTask.targetProgress.toStringAsFixed(1)}% (progress=${updatedDownloadTask.progress.toStringAsFixed(1)}%)');
+            // Update progress, speed, eta in scheduled task
+            // Use targetProgress because that's what watchDownloadProgress sets
+            _updateScheduledTaskProgress(
+              task.id,
+              updatedDownloadTask.targetProgress,
+              updatedDownloadTask.speed,
+              updatedDownloadTask.eta,
+            );
           },
           onError: (error) {
             print('❌ Scheduled download error: $error');
+            // Remove from active downloads
+            _activeDownloads.remove(task.id);
             // Update status to failed
             _updateScheduledTaskStatus(task.id, ScheduledStatus.failed,
                 error: error.toString());
           },
           onDone: () {
             print('✅ Scheduled download completed: ${task.fileName}');
+            // Remove from active downloads
+            _activeDownloads.remove(task.id);
             // Update status to completed
             _updateScheduledTaskStatus(task.id, ScheduledStatus.completed);
           },
@@ -126,7 +155,7 @@ class ScheduledDownloadRepository {
         return true;
       } else {
         // Update status to failed
-        final failedTask = updatedTask.copyWith(
+        final failedTask = task.copyWith(
           status: ScheduledStatus.failed,
           error: 'Failed to start download',
         );
@@ -146,6 +175,33 @@ class ScheduledDownloadRepository {
     }
   }
 
+  // Helper method to update scheduled task progress
+  Future<void> _updateScheduledTaskProgress(
+    String taskId,
+    double progress,
+    String speed,
+    String eta,
+  ) async {
+    try {
+      final box = HiveBoxes.getScheduledDownloadsBox();
+      final task = box.get(taskId);
+      if (task != null) {
+        print(
+            '📊 Updating scheduled task progress: $taskId - ${progress.toStringAsFixed(1)}% - $speed - $eta');
+        final updatedTask = task.copyWith(
+          progress: progress,
+          speed: speed,
+          eta: eta,
+        );
+        await box.put(taskId, updatedTask);
+      } else {
+        print('⚠️ Scheduled task not found for progress update: $taskId');
+      }
+    } catch (e) {
+      print('❌ Error updating scheduled task progress: $e');
+    }
+  }
+
   // Helper method to update scheduled task status
   Future<void> _updateScheduledTaskStatus(String taskId, ScheduledStatus status,
       {String? error}) async {
@@ -158,6 +214,7 @@ class ScheduledDownloadRepository {
           completedAt:
               status == ScheduledStatus.completed ? DateTime.now() : null,
           error: error,
+          progress: status == ScheduledStatus.completed ? 100.0 : task.progress,
         );
         await box.put(taskId, updatedTask);
       }
@@ -174,8 +231,9 @@ class ScheduledDownloadRepository {
       if (task == null) return false;
 
       if (task.status == ScheduledStatus.pending) {
-        final cancelledTask = task.copyWith(status: ScheduledStatus.cancelled);
-        await box.put(taskId, cancelledTask);
+        // Delete from Hive instead of marking as cancelled
+        await box.delete(taskId);
+        print('🗑️ Deleted scheduled download from Hive: $taskId');
         return true;
       }
       return false;
@@ -187,7 +245,19 @@ class ScheduledDownloadRepository {
 
   // Check and start ready downloads
   Future<List<ScheduledDownloadTask>> checkAndStartReadyDownloads() async {
+    final allTasks = getAllScheduledDownloads();
+    print('📋 Total scheduled downloads: ${allTasks.length}');
+
+    for (var task in allTasks) {
+      print(
+          '   - ${task.fileName}: status=${task.status.name}, scheduledTime=${task.scheduledTime}, now=${DateTime.now()}');
+      print(
+          '     isPending=${task.isPending}, isReadyToStart=${task.isReadyToStart}');
+    }
+
     final readyTasks = getPendingDownloads();
+    print('✅ Ready to start: ${readyTasks.length} downloads');
+
     final startedTasks = <ScheduledDownloadTask>[];
 
     for (final task in readyTasks) {

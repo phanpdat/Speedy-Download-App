@@ -40,6 +40,15 @@ class ScheduledDownloadTask extends HiveObject {
   @HiveField(11)
   DateTime? completedAt;
 
+  @HiveField(12)
+  double progress;
+
+  @HiveField(13)
+  String speed;
+
+  @HiveField(14)
+  String eta;
+
   ScheduledDownloadTask({
     required this.id,
     required this.url,
@@ -53,6 +62,9 @@ class ScheduledDownloadTask extends HiveObject {
     this.description,
     this.fileSize,
     this.completedAt,
+    this.progress = 0.0,
+    this.speed = '',
+    this.eta = '',
   });
 
   factory ScheduledDownloadTask.fromJson(Map<String, dynamic> json) {
@@ -74,6 +86,9 @@ class ScheduledDownloadTask extends HiveObject {
       completedAt: json['completedAt'] != null
           ? DateTime.parse(json['completedAt'])
           : null,
+      progress: (json['progress'] ?? 0.0).toDouble(),
+      speed: json['speed'] ?? '',
+      eta: json['eta'] ?? '',
     );
   }
 
@@ -91,6 +106,9 @@ class ScheduledDownloadTask extends HiveObject {
       'description': description,
       'fileSize': fileSize,
       'completedAt': completedAt?.toIso8601String(),
+      'progress': progress,
+      'speed': speed,
+      'eta': eta,
     };
   }
 
@@ -107,6 +125,9 @@ class ScheduledDownloadTask extends HiveObject {
     String? description,
     int? fileSize,
     DateTime? completedAt,
+    double? progress,
+    String? speed,
+    String? eta,
   }) {
     return ScheduledDownloadTask(
       id: id ?? this.id,
@@ -121,6 +142,9 @@ class ScheduledDownloadTask extends HiveObject {
       description: description ?? this.description,
       fileSize: fileSize ?? this.fileSize,
       completedAt: completedAt ?? this.completedAt,
+      progress: progress ?? this.progress,
+      speed: speed ?? this.speed,
+      eta: eta ?? this.eta,
     );
   }
 
