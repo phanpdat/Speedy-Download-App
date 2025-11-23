@@ -1,4 +1,4 @@
-import 'package:bloc/bloc.dart';
+ import 'package:bloc/bloc.dart';
 import 'package:dio/dio.dart';
 
 mixin CancelableBaseBloc<T> on BlocBase<T> {

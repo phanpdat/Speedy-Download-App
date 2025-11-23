@@ -92,4 +92,23 @@ class FileIconHelper {
       return DateFormat('dd/MM/yyyy').format(date);
     }
   }
+
+  static FileType getFileTypeFromExtension(String extension) {
+    final ext = extension.toLowerCase();
+
+    if (['mp4', 'avi', 'mov', 'mkv', 'wmv', 'flv', 'webm'].contains(ext)) {
+      return FileType.video;
+    } else if (['mp3', 'wav', 'aac', 'ogg', 'flac', 'm4a'].contains(ext)) {
+      return FileType.audio;
+    } else if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp'].contains(ext)) {
+      return FileType.image;
+    } else if (['pdf', 'doc', 'docx', 'odt', 'rtf', 'txt', 'md']
+        .contains(ext)) {
+      return FileType.document;
+    } else if (['zip', 'rar', '7z', 'tar', 'gz'].contains(ext)) {
+      return FileType.archive;
+    } else {
+      return FileType.other;
+    }
+  }
 }

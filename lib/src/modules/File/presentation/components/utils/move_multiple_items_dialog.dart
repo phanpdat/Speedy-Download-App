@@ -25,6 +25,7 @@ class MoveMultipleItemsDialog extends StatefulWidget {
 class _MoveMultipleItemsDialogState extends State<MoveMultipleItemsDialog> {
   String? _selectedFolderId;
   bool _isLoading = false;
+  int movedCount = 0;
 
   @override
   void initState() {
@@ -283,7 +284,7 @@ class _MoveMultipleItemsDialogState extends State<MoveMultipleItemsDialog> {
       setState(() {
         _isLoading = true;
       });
-      int movedCount = 0;
+
       final folderCubit = context.read<FolderCubit>();
 
       for (final fileId in widget.selectedFileIds) {

@@ -11,10 +11,12 @@ enum DownloadStatus {
   @HiveField(1)
   downloading,
   @HiveField(2)
-  completed,
+  paused,
   @HiveField(3)
-  failed,
+  completed,
   @HiveField(4)
+  failed,
+  @HiveField(5)
   cancelled,
 }
 

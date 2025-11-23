@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:isolate';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -8,6 +9,7 @@ import 'package:oktoast/oktoast.dart';
 import 'package:sizer/sizer.dart';
 import 'package:talker_bloc_logger/talker_bloc_logger_observer.dart';
 import 'package:talker_flutter/talker_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'src/common/utils/app_environment.dart';
 import 'src/common/utils/getit_utils.dart';
 import 'src/common/widgets/only_one_point_widget.dart';
@@ -18,16 +20,28 @@ import 'src/modules/File/presentation/application/file_cubit/file_cubit.dart';
 import 'src/modules/File/presentation/application/folder_cubit/folder_cubit.dart';
 import 'src/modules/app/app_widget.dart';
 import 'src/core/data/local/hive/hivebox/hive_boxes.dart';
+import 'src/modules/scheduled_downloads/data/services/scheduled_download_service.dart';
 
 Future<void> main() async {
   runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
+    Firebase.initializeApp();
+
+    // Initialize WebView platform for Android only
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        AndroidWebViewPlatform.registerWith();
+      } catch (e) {
+        print('WebView platform registration failed: $e');
+      }
+    }
 
     await HiveBoxes.init();
     await AppEnvironment.setup();
     await Storage.setup();
     await GetItUtils.setup();
-    // await DropboxService.initDropbox(); // Speedy Download App initialization
+
+    ScheduledDownloadService.instance.start();
 
     final talker = getIt<Talker>();
     _setupErrorHooks(talker);

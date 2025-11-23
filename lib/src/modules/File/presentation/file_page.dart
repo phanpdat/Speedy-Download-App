@@ -230,90 +230,134 @@ class _FilePageState extends State<FilePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
-      appBar: AppBar(
-        title: _editModeController.isEditMode
-            ? Text(
-                '${_editModeController.selectedFileIds.length + _editModeController.selectedFolderIds.length} selected')
-            : Text(
-                _currentFolderId == null ? 'Files' : _currentPath,
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-        automaticallyImplyLeading: false,
-        centerTitle: true,
-        elevation: 0,
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        toolbarHeight: 65,
-        leading: _editModeController.isEditMode
-            ? IconButton(
-                icon: Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    border: Border.all(color: Colors.blue, width: 2),
-                    borderRadius: BorderRadius.circular(5),
+      body: NestedScrollView(
+        headerSliverBuilder: (context, innerBoxIsScrolled) {
+          return [
+            // Custom App Bar với gradient đẹp
+            SliverAppBar(
+              expandedHeight: 100.0,
+              floating: false,
+              pinned: true,
+              backgroundColor: Colors.white,
+              elevation: 0,
+              automaticallyImplyLeading: false,
+              flexibleSpace: FlexibleSpaceBar(
+                background: Container(
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color(0xFF667eea),
+                        Color(0xFF764ba2),
+                        Color(0xFF6B73FF),
+                        Color(0xFF9B59B6),
+                      ],
+                      stops: [0.0, 0.3, 0.7, 1.0],
+                    ),
                   ),
-                  child: _editModeController.isAllSelected
-                      ? null
-                      : const Icon(
-                          Icons.check,
-                          color: Colors.blue,
-                          size: 18,
-                        ),
-                ),
-                onPressed: _toggleSelectAll,
-              )
-            : _currentFolderId != null
-                ? IconButton(
-                    icon: const Icon(Icons.arrow_back_ios_new_outlined,
-                        color: Colors.blue),
-                    onPressed: _navigateUp,
-                  )
-                : IconButton(
-                    icon: const Icon(Icons.search, color: Colors.blue),
-                    onPressed: _openSearch,
-                  ),
-        actions: _editModeController.isEditMode
-            ? [
-                TextButton(
-                  onPressed: _exitEditMode,
-                  child: const Text(
-                    'Done',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.blue,
+                  child: SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 20, vertical: 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _editModeController.isEditMode
+                                        ? '${_editModeController.selectedFileIds.length + _editModeController.selectedFolderIds.length} selected'
+                                        : (_currentFolderId == null
+                                            ? 'Files'
+                                            : _currentPath),
+                                    style: TextStyle(
+                                      fontSize: 24,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.white,
+                                      shadows: [
+                                        Shadow(
+                                          color: Colors.black.withOpacity(0.1),
+                                          blurRadius: 4,
+                                          offset: const Offset(0, 2),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    _editModeController.isEditMode
+                                        ? 'Chọn file và thư mục'
+                                        : 'Quản lý file của bạn',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.white.withOpacity(0.8),
+                                      fontWeight: FontWeight.w300,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Row(
+                                children: [
+                                  if (_editModeController.isEditMode) ...[
+                                    _buildActionButton(
+                                      icon: _editModeController.isAllSelected
+                                          ? Icons.check_box
+                                          : Icons.check_box_outline_blank,
+                                      onTap: _toggleSelectAll,
+                                      color: Colors.white.withOpacity(0.2),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _buildActionButton(
+                                      icon: Icons.close,
+                                      onTap: _exitEditMode,
+                                      color: Colors.white.withOpacity(0.2),
+                                    ),
+                                  ] else ...[
+                                    if (_currentFolderId != null)
+                                      _buildActionButton(
+                                        icon: Icons.arrow_back_ios_new_outlined,
+                                        onTap: _navigateUp,
+                                        color: Colors.white.withOpacity(0.2),
+                                      )
+                                    else
+                                      _buildActionButton(
+                                        icon: Icons.search,
+                                        onTap: _openSearch,
+                                        color: Colors.white.withOpacity(0.2),
+                                      ),
+                                    const SizedBox(width: 8),
+                                    _buildActionButton(
+                                      icon: Icons.add,
+                                      onTap: _showAddFileModal,
+                                      color: Colors.white.withOpacity(0.2),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _buildActionButton(
+                                      icon: Icons.edit,
+                                      onTap: _toggleEditMode,
+                                      color: Colors.white.withOpacity(0.2),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ]
-            : [
-                IconButton(
-                  icon: const Icon(Icons.add, color: Colors.blue),
-                  onPressed: _showAddFileModal,
-                ),
-                IconButton(
-                  icon: const Icon(Icons.edit, color: Colors.blue),
-                  onPressed: _toggleEditMode,
-                ),
-              ],
-        shape: const Border(
-          bottom: BorderSide(
-            color: Color(0xFFE0E0E0),
-            width: 1,
-          ),
-        ),
-      ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          _loadFiles();
-          _loadFolders();
+              ),
+            ),
+          ];
         },
-        child: Padding(
+        body: Padding(
           padding: const EdgeInsets.all(16.0),
           child: _buildContent(),
         ),
@@ -610,5 +654,32 @@ class _FilePageState extends State<FilePage> {
     }
 
     return result;
+  }
+
+  Widget _buildActionButton({
+    required IconData icon,
+    required VoidCallback onTap,
+    required Color color,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: Colors.white.withOpacity(0.3),
+            width: 1,
+          ),
+        ),
+        child: Icon(
+          icon,
+          color: Colors.white,
+          size: 18,
+        ),
+      ),
+    );
   }
 }

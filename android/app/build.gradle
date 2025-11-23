@@ -1,46 +1,64 @@
 plugins {
-    id "com.android.application"
-    id "kotlin-android"
-    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
-    id "dev.flutter.flutter-gradle-plugin"
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'com.google.gms.google-services' // Firebase / Google Sign-In
+    id 'dev.flutter.flutter-gradle-plugin'
 }
 
 android {
-    namespace = "com.speedy.downloadapp"
-    compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    namespace 'com.speedy.downloadapp'
+    compileSdk flutter.compileSdkVersion
+    ndkVersion flutter.ndkVersion
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
     }
 
     kotlinOptions {
-        jvmTarget = 17
+        jvmTarget = JavaVersion.VERSION_11.toString()
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        // Speedy Download App - Fast and efficient download manager
-        applicationId = "com.speedy.downloadapp"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = 23
-        targetSdk = flutter.targetSdkVersion
-        versionCode = flutter.versionCode
-        versionName = flutter.versionName
+        // Thông tin ứng dụng
+        applicationId 'com.speedy.downloadapp'
+        minSdk 23  
+        targetSdk flutter.targetSdkVersion
+        versionCode flutter.versionCode
+        versionName flutter.versionName
         multiDexEnabled true
     }
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.debug
+            // ✅ Bật minify để giảm dung lượng APK, tắt shrinkResources để tránh lỗi
+            minifyEnabled true
+            shrinkResources false // bật true nếu muốn xóa resource thừa
+
+            // ✅ Dùng proguard mặc định
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+
+            // Tạm thời ký bằng debug để chạy thử
+            signingConfig signingConfigs.debug
+        }
+
+        debug {
+            minifyEnabled false
+            shrinkResources false
         }
     }
 }
 
 flutter {
-    source = "../.."
+    source '../..'
+}
+
+dependencies {
+    // ✅ Google Sign-In SDK
+    implementation 'com.google.android.gms:play-services-auth:21.2.0'
+
+    // ✅ Firebase Authentication SDK
+    implementation 'com.google.firebase:firebase-auth:23.0.0'
+
+    // (Tùy chọn) Thêm dependency khác của Flutter nếu cần
 }

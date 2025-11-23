@@ -7,6 +7,7 @@ import '../../home/presentation/home_page.dart';
 import '../../downloads/presentation/download_page.dart';
 import '../../File/presentation/file_page.dart';
 import '../../setting/presentation/setting_page.dart';
+import '../../scheduled_downloads/presentation/scheduled_download_page.dart';
 
 @RoutePage()
 class CommonPage extends StatefulWidget {
@@ -19,11 +20,12 @@ class CommonPage extends StatefulWidget {
 class _CommonPageState extends State<CommonPage>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
-  final bool _isEditMode = false;
+  bool _isEditMode = false;
 
   final iconList = [
     FontAwesomeIcons.globe,
     FontAwesomeIcons.download,
+    FontAwesomeIcons.clock,
     FontAwesomeIcons.folderOpen,
     FontAwesomeIcons.gear,
   ];
@@ -31,6 +33,7 @@ class _CommonPageState extends State<CommonPage>
   final List<String> labelList = [
     'Browse',
     'Download',
+    'Schedule',
     'Files',
     'Settings',
   ];
@@ -39,12 +42,21 @@ class _CommonPageState extends State<CommonPage>
   void initState() {
     super.initState();
     _tabController = TabController(length: iconList.length, vsync: this);
+    _tabController.addListener(() {
+      setState(() {});
+    });
   }
 
   @override
   void dispose() {
     _tabController.dispose();
     super.dispose();
+  }
+
+  void _onEditModeChanged(bool isEditMode) {
+    setState(() {
+      _isEditMode = isEditMode;
+    });
   }
 
   @override
@@ -55,7 +67,7 @@ class _CommonPageState extends State<CommonPage>
       duration: const Duration(milliseconds: 600),
       curve: Curves.easeOutCubic,
       showIcon: true,
-      width: MediaQuery.of(context).size.width * 0.85,
+      width: MediaQuery.of(context).size.width * 0.95,
       barColor: Colors.white,
       start: 2,
       end: 0,
@@ -94,10 +106,10 @@ class _CommonPageState extends State<CommonPage>
                   (index) => Tab(
                     icon: Icon(
                       iconList[index],
-                      size: 22,
+                      size: 20,
                     ),
                     text: labelList[index],
-                    iconMargin: const EdgeInsets.only(bottom: 10),
+                    iconMargin: const EdgeInsets.only(bottom: 5),
                   ),
                 ),
                 indicatorColor: const Color(0xFF667eea),
@@ -111,7 +123,7 @@ class _CommonPageState extends State<CommonPage>
                   letterSpacing: 0.5,
                 ),
                 unselectedLabelStyle: const TextStyle(
-                  fontSize: 12,
+                  fontSize: 11,
                   fontWeight: FontWeight.w600,
                 ),
                 dividerColor: Colors.transparent,
@@ -137,7 +149,8 @@ class _CommonPageState extends State<CommonPage>
           children: [
             const HomePage(),
             const DownloadPage(),
-            const FilePage(),
+            const ScheduledDownloadPage(),
+            FilePage(onEditModeChanged: _onEditModeChanged),
             const SettingPage(),
           ],
         ),
