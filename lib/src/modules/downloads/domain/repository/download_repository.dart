@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/data/local/hive/hivebox/hive_boxes.dart';
@@ -92,7 +93,11 @@ class DownloadRepository {
       }
 
       // Update task progress
-      task.targetProgress = percent.clamp(0.0, 100.0);
+      // Backend progress: 0-100% → scale to 0-40% on UI (chậm 2.5 lần)
+      // This ensures backend progress NEVER exceeds 40% on progress bar
+      final scaledBackendProgress =
+          (percent.clamp(0.0, 100.0) * 0.4).clamp(0.0, 40.0);
+      task.targetProgress = scaledBackendProgress;
       task.speed = totalSpeed.isNotEmpty ? totalSpeed : speed;
       task.eta = eta;
       task.updateStatus(DownloadStatus.downloading);
@@ -194,14 +199,28 @@ class DownloadRepository {
       final localPath = '${downloadsDir.path}/$filename';
 
       // Download file from backend to local path
+      // Progress bar will follow the speed of saving file to local
       int lastLoggedPercent = -1;
+
+      // Create cancel token for local save (can be cancelled when paused)
+      task.localSaveCancelToken ??= CancelToken();
+
       await _downloadService.downloadFileToLocalWithProgress(
         task.downloadId!,
         localPath,
+        cancelToken: task.localSaveCancelToken,
         onProgress: (received, total) {
           if (total != -1) {
-            final progress = (received / total * 100);
+            final progress = (received / total * 100).clamp(0.0, 100.0);
             final currentPercent = progress.toInt();
+
+            // Update task progress immediately (for UI)
+            // Local save progress: 0-100% → scale to 40-100% of total
+            // This ensures local save always runs from 40% to 100%, regardless of backend speed
+            final scaledLocalProgress = 40.0 + (progress * 0.6); // 40-100%
+            task.progress = scaledLocalProgress.clamp(40.0, 100.0);
+            task.targetProgress = scaledLocalProgress.clamp(40.0, 100.0);
+
             // Only log every 5% to reduce overhead
             if (currentPercent >= lastLoggedPercent + 5) {
               lastLoggedPercent = currentPercent;

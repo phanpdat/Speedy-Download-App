@@ -104,7 +104,34 @@ class _DownloadPageState extends State<DownloadPage> {
         (updatedTask) {
           if (!mounted) return;
 
-          // Start/continue animation timer (ease toward target)
+          // Combine both progress: backend (0-40%) + local save (40-100%)
+          // Backend progress scales to 0-40% of total progress
+          if (mounted) {
+            setState(() {
+              task.speed = updatedTask.speed;
+              task.eta = updatedTask.eta;
+
+              // Backend progress: 0-100% → map to UI progress 0-40% (chậm 2.5 lần)
+              // Backend progress 100% = UI progress 40% (KHÔNG BAO GIỜ vượt quá 40%)
+              final backendProgress =
+                  updatedTask.targetProgress.clamp(0.0, 100.0);
+              // Map backend 0-100% to UI 0-40% (chậm 2.5 lần)
+              final uiProgress =
+                  (backendProgress * 0.4).clamp(0.0, 40.0); // 0-40%
+
+              // STRICT: Only update if local save hasn't started yet (targetProgress < 40%)
+              // Backend progress NEVER exceeds 40% on UI
+              if (task.targetProgress < 40.0) {
+                task.targetProgress = uiProgress;
+                // Also ensure current progress doesn't exceed 40%
+                if (task.progress > 40.0) {
+                  task.progress = 40.0;
+                }
+              }
+            });
+          }
+
+          // Start/continue animation timer for smooth progress bar
           const tick = Duration(milliseconds: 80);
           task.animTimer ??= Timer.periodic(tick, (_) {
             if (!mounted) return;
@@ -119,29 +146,63 @@ class _DownloadPageState extends State<DownloadPage> {
             final step = (delta.abs() * 0.25).clamp(0.2, 3.0);
             final next = task.progress + (delta.isNegative ? -step : step);
             if (mounted) {
-              setState(() => task.progress = next.clamp(0.0, 100.0));
+              // STRICT LIMIT: If backend phase (targetProgress <= 40%), progress NEVER exceeds 40%
+              // If local save phase (targetProgress > 40%), allow up to 100%
+              final isBackendPhase = task.targetProgress <= 40.0;
+              final maxProgress = isBackendPhase ? 40.0 : 100.0;
+              final minProgress = isBackendPhase ? 0.0 : 40.0;
+
+              // Clamp progress to ensure it never exceeds limits
+              final clampedProgress = next.clamp(minProgress, maxProgress);
+              setState(() => task.progress = clampedProgress);
             }
           });
 
           // If backend completes, download file and finalize
+          // Progress bar will continue from current position to 100% as file is saved to local
           if (updatedTask.progress >= 100.0) {
             task.subscription?.cancel();
+
+            // Backend is done (100%), UI progress should be at 40% (chậm 2.5 lần)
+            // Don't reset - just ensure targetProgress is 40% for local save to continue
+            if (mounted) {
+              // Set targetProgress to 40% (local save will start from here)
+              // Don't change current progress - let animation timer handle it smoothly
+              task.targetProgress = 40.0;
+              // If current progress exceeded 40%, cap it (shouldn't happen but safety check)
+              if (task.progress > 40.0) {
+                task.progress = 40.0;
+              }
+            }
+
+            // Start timer to update UI while saving file to local
+            Timer? progressUpdateTimer;
+            progressUpdateTimer =
+                Timer.periodic(const Duration(milliseconds: 100), (_) {
+              if (!mounted || task.status != DownloadStatus.downloading) {
+                progressUpdateTimer?.cancel();
+                return;
+              }
+              // Force UI update to show progress changes from local save (50-100%)
+              setState(() {});
+            });
+
+            // Start downloading file to local (can be cancelled when paused)
             _downloadRepository.downloadAndFinalize(task).then((_) {
+              progressUpdateTimer?.cancel();
               if (mounted) {
+                // Progress is already 100% from downloadAndFinalize
+                setState(() {});
                 _loadDownloadHistory();
-                context.showSuccessSnackBar(
-                    message: 'Hoàn thành: ${task.fileName}');
+                // Removed SnackBar - no notification when file saved successfully
               }
             }).catchError((error) {
+              progressUpdateTimer?.cancel();
               if (mounted) {
                 context.showErrorSnackBar(message: 'Lỗi tải file: $error');
               }
             });
             return;
-          }
-
-          if (mounted) {
-            setState(() {});
           }
         },
         onError: (error) {
@@ -157,13 +218,31 @@ class _DownloadPageState extends State<DownloadPage> {
         onDone: () {
           if (!mounted) return;
           // Stream ended, download file and finalize
+          // Progress bar will update as file is saved to local
+
+          // Start timer to update UI while saving file to local
+          Timer? progressUpdateTimer;
+          progressUpdateTimer =
+              Timer.periodic(const Duration(milliseconds: 100), (_) {
+            if (!mounted || task.status != DownloadStatus.downloading) {
+              progressUpdateTimer?.cancel();
+              return;
+            }
+            // Force UI update to show progress changes from local save
+            setState(() {});
+          });
+
+          // Start downloading file to local (can be cancelled when paused)
           _downloadRepository.downloadAndFinalize(task).then((_) {
+            progressUpdateTimer?.cancel();
             if (mounted) {
+              // Progress is already 100% from downloadAndFinalize
+              setState(() {});
               _loadDownloadHistory();
-              context.showSuccessSnackBar(
-                  message: 'Hoàn thành: ${task.fileName}');
+              // Removed SnackBar - no notification when file saved successfully
             }
           }).catchError((error) {
+            progressUpdateTimer?.cancel();
             if (mounted) {
               context.showErrorSnackBar(message: 'Lỗi tải file: $error');
             }
@@ -184,6 +263,14 @@ class _DownloadPageState extends State<DownloadPage> {
         // Cancel progress monitoring when paused
         task.subscription?.cancel();
         task.subscription = null;
+
+        // Cancel local save if it's running
+        if (task.localSaveCancelToken != null &&
+            !task.localSaveCancelToken!.isCancelled) {
+          // Cancel the download stream - this will stop saving file to local
+          task.localSaveCancelToken!.cancel('Download paused by user');
+          task.localSaveCancelToken = null;
+        }
 
         if (mounted) {
           setState(() {});

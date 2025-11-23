@@ -115,7 +115,7 @@ class DownloadService {
           'userId': userId,
           'url': url,
           if (filename != null) 'filename': filename,
-          if(threads !=0) 'threads': threads,
+          if (threads != 0) 'threads': threads,
           if (saveDir != null) 'saveDir': saveDir,
         },
         options: Options(

@@ -22,7 +22,7 @@ class _DownloadLinkDialogState extends State<DownloadLinkDialog> {
     super.initState();
     _urlController = TextEditingController(
         text:
-            'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4');
+            'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4');
 
     _enableThreads = false;
     _threads = 1;

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:dio/dio.dart';
 import '../data/local/hive/models/file_model.dart';
 
 class DownloadTask {
@@ -17,6 +18,8 @@ class DownloadTask {
   // UI animation helpers
   double targetProgress = 0.0;
   Timer? animTimer;
+  // Local save cancellation - to cancel when paused
+  CancelToken? localSaveCancelToken;
 
   DownloadTask({
     required this.id,
